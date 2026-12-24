@@ -109,4 +109,18 @@ test.describe('monthly severity heatmap', () => {
     });
     await expect(page.locator('#heatmapGrid .hm-filler')).toHaveCount(fillerCount);
   });
+
+  test('all four legend swatches render at the same small size', async ({ page }) => {
+    await mockSupabase(page);
+    await page.goto('/index.html');
+    await passConsentAndOnboarding(page);
+    await page.click('[data-tab="trends"]');
+    const boxes = await page.locator('.hl-swatch').evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height, before: getComputedStyle(el, '::before').content };
+    }));
+    expect(boxes).toHaveLength(4);
+    boxes.forEach((b) => expect(b).toEqual(boxes[1]));
+    expect(boxes[0].w).toBeLessThan(20);
+  });
 });
