@@ -61,11 +61,13 @@
   // 180-day trends window or the paginated entries array, which may not
   // cover (or may far exceed) whatever month is on screen.
   async function fetchMonthEntries(year, month){
-    await ensureAuth();
+    const session = await ensureAuth();
+    if(!session) return [];
     const start = new Date(year, month, 1); start.setHours(0,0,0,0);
     const end = new Date(year, month+1, 1); end.setHours(0,0,0,0);
     try{
       const { data, error } = await sb.from('entries').select('*')
+        .eq('user_id', session.user.id)
         .eq('kind','stool')
         .gte('ts', start.toISOString())
         .lt('ts', end.toISOString())

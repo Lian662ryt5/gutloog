@@ -14,6 +14,10 @@ const DEFAULT_TABLES = () => ({
   reminder_log: [],
   profiles: [],
   client_errors: [],
+  daily_checkins: [],
+  medications: [],
+  medication_doses: [],
+  medication_reminder_log: [],
 });
 
 /**

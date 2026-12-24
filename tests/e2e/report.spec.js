@@ -97,6 +97,34 @@ test.describe('doctor report (PDF export)', () => {
     expect(text).toContain('Not enough food and flare data');
   });
 
+
+  test('wellness check-ins in range appear with averages, and out-of-range ones do not', async ({ page }) => {
+    await page.evaluate(() => {
+      const base = { user_id: 'test-user', stress: 4, sleep_hours: null, weight_kg: 68.2, temp_c: null };
+      window.__fakeTables.daily_checkins.push(
+        { ...base, id: 1, checkin_date: '2020-03-02', wellness: 6 },
+        { ...base, id: 2, checkin_date: '2020-03-03', wellness: 9 },
+        { ...base, id: 3, checkin_date: '2020-04-01', wellness: 1 },
+      );
+    });
+    await page.fill('#reportFromInput', '2020-03-01');
+    await page.fill('#reportToInput', '2020-03-31');
+    await page.click('#generateReportBtn');
+    await expect(page.locator('#reportStatus')).toContainText('Report downloaded.', { timeout: 5000 });
+    const text = (await page.evaluate(() => window.__lastPdf.text)).join('\n');
+    expect(text).toContain('Wellness check-ins (2)');
+    expect(text).toContain('wellness 7.5/10');
+    expect(text).toContain('68.2 kg');
+  });
+
+  test('a failed wellness load is reported as such, never as "none logged"', async ({ page }) => {
+    await page.evaluate(() => { window.__failTables = ['daily_checkins']; });
+    await page.click('#generateReportBtn');
+    await expect(page.locator('#reportStatus')).toContainText('Report downloaded.', { timeout: 5000 });
+    const text = (await page.evaluate(() => window.__lastPdf.text)).join('\n');
+    expect(text).toContain('Wellness check-ins could not be loaded');
+    expect(text).not.toContain('No daily check-ins logged');
+  });
 });
 
 test.describe('doctor report - timezone-sensitive date defaults', () => {

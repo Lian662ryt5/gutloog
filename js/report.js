@@ -314,6 +314,11 @@ async function generateDoctorReportPDF(fromDate, toDate){
   const data = computeReportData(rows, fromDate, toDate);
   const rangeLabel = `${formatReportDate(fromDate)} – ${formatReportDate(toDate)}`;
 
+  // null means "couldn't load", which the report must not present as "none logged".
+  let wellnessRows = null;
+  try{ wellnessRows = await window.WellnessReport.getRows(fromDate, toDate); }
+  catch(e){ console.error('load wellness check-ins for report failed', e); }
+
   const doc = new jsPDF({unit:'mm', format:'a4'});
   let y = RPT_MARGIN;
 
@@ -361,6 +366,21 @@ async function generateDoctorReportPDF(fromDate, toDate){
       [{header:'Week of', key:'week', width:45}, {header:'Entries', key:'count', width:40}, {header:'Avg type', key:'avgType', width:40}, {header:'Flagged', key:'flagged', width:40}],
       data.weeklyRows
     );
+  }
+
+  y = rptSectionHeading(doc, y, wellnessRows ? `Wellness check-ins (${wellnessRows.length})` : 'Wellness check-ins');
+  if(!wellnessRows){
+    y = rptEmptyNote(doc, y, 'Wellness check-ins could not be loaded for this report.');
+  } else if(wellnessRows.length){
+    const avg = window.WellnessReport.summarize(wellnessRows);
+    const fmtAvg = (v, unit) => v!==null ? v.toFixed(1)+unit : '—';
+    y = rptEmptyNote(doc, y, `Averages: wellness ${fmtAvg(avg.avgWellness,'/10')}, stress ${fmtAvg(avg.avgStress,'/10')}, sleep ${fmtAvg(avg.avgSleep,'h')}.`);
+    y = rptDrawTable(doc, y,
+      [{header:'Date', key:'date', width:38}, {header:'Wellness', key:'wellness', width:28}, {header:'Stress', key:'stress', width:28}, {header:'Sleep', key:'sleep', width:28}, {header:'Weight', key:'weight', width:28}, {header:'Temp', key:'temp', width:28}],
+      window.WellnessReport.toLines(wellnessRows)
+    );
+  } else {
+    y = rptEmptyNote(doc, y, 'No daily check-ins logged in this period.');
   }
 
   y = rptSectionHeading(doc, y, `Flare history (${data.flareRows.length})`);

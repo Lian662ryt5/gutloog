@@ -1207,3 +1207,58 @@
   .hl-swatch.mild{background:var(--teal-soft);border-color:var(--teal);}
   .hl-swatch.moderate{background:color-mix(in srgb, var(--ochre) 22%, var(--surface));border-color:var(--ochre);}
   .hl-swatch.severe{background:var(--brick-soft);border-color:var(--brick);}
+
+  /* Daily wellness check-in (Home tab) */
+  input[type="range"]{width:100%;height:44px;margin:0;accent-color:var(--teal);}
+  .checkin-numeric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px;}
+  .checkin-numeric-grid label{font-size:11px;color:var(--ink-soft);display:block;}
+  .checkin-numeric-grid input{
+    width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);
+    border-radius:8px;background:var(--surface);color:var(--ink);font-size:14px;
+  }
+
+  /* Medication tracker (Log tab) */
+  .med-row{
+    display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+    padding:12px 0;border-bottom:1px solid var(--line);
+  }
+  .med-row:last-child{border-bottom:none;}
+  .med-info{flex:1;min-width:0;}
+  .med-name{font-weight:700;color:var(--ink);}
+  .med-dose{font-weight:400;color:var(--ink-soft);}
+  .med-sub{font-size:12px;color:var(--ink-soft);margin-top:2px;}
+  .med-schedule-row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+  .med-schedule-time{
+    border:1px solid var(--line);border-radius:6px;background:var(--surface);
+    color:var(--ink);font-size:14px;padding:4px 8px;min-height:44px;
+  }
+  .med-actions{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+  .med-take-btn{width:auto;min-height:44px;padding:8px 14px;font-size:13px;white-space:nowrap;}
+  .med-add-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+  .med-add-row input{
+    flex:1;min-width:120px;padding:10px;border:1px solid var(--line);
+    border-radius:8px;background:var(--surface);color:var(--ink);font-size:14px;
+  }
+  .med-add-row select{
+    padding:10px;border:1px solid var(--line);border-radius:8px;
+    background:var(--surface);color:var(--ink);font-size:14px;
+  }
+
+  /* Wellness chart (Trends tab) */
+  .wellness-chart-svg{width:100%;height:120px;display:block;overflow:visible;margin-top:6px;}
+  .wellness-chart-axis{display:flex;justify-content:space-between;font-size:10px;color:var(--ink-soft);margin-top:8px;}
+  .wellness-chart-gridline{stroke:var(--line);stroke-width:1;}
+  .wellness-chart-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;}
+  .wellness-dash-swatch{
+    display:inline-block;width:16px;height:0;border-top:2px dashed var(--ochre);
+  }
+  .wellness-summary-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;}
+  .ws-tile{
+    text-align:center;background:var(--paper);border:1px solid var(--line);
+    border-radius:10px;padding:10px 4px;
+  }
+  .ws-n{font-size:18px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums;}
+  .ws-label{font-size:10px;color:var(--ink-soft);margin-top:2px;}
+  @media (max-width:380px){
+    .wellness-summary-row{grid-template-columns:1fr 1fr;}
+  }
