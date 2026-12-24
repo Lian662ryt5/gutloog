@@ -72,7 +72,7 @@ function renderTrends(){
     </div>`;
   }).join('');
   const labels = days.map((d,i)=> (i % showEvery === 0) ? `<span>${d.toLocaleDateString(undefined,{month:'numeric',day:'numeric'})}</span>` : '<span></span>').join('');
-  chart.innerHTML = `<div class="trend-bars" role="group" aria-label="Daily entries, last ${trendRange} days">${bars}</div><div class="trend-labels">${labels}</div>
+  chart.innerHTML = `<div class="trend-bars range-${trendRange}" role="group" aria-label="Daily entries, last ${trendRange} days">${bars}</div><div class="trend-labels range-${trendRange}">${labels}</div>
     <div class="trend-legend">
       <span class="tl-item"><span class="tl-swatch total" aria-hidden="true"></span>Entries logged</span>
       <span class="tl-item"><span class="tl-swatch flag" aria-hidden="true">▲</span>Includes a flagged symptom (blood, urgency, or high pain)</span>
