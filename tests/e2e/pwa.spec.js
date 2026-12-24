@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const { mockSupabase, passConsentAndOnboarding, SUPABASE_CDN_URL } = require('../fixtures/helpers');
 
@@ -95,5 +96,37 @@ test.describe('PWA installability', () => {
     const isShellRequestMatch = swJs.match(/function isShellRequest\(url\)\{([\s\S]*?)\n\}/);
     expect(isShellRequestMatch).toBeTruthy();
     expect(isShellRequestMatch[1]).toContain('CDN_SHELL_FILES');
+  });
+
+  // GitHub Pages serves every file with max-age=600. The background refresh
+  // used to read through that HTTP cache, so for ten minutes it re-saved the
+  // old file and a published fix stayed invisible however often you reloaded.
+  test('a newly published file is picked up on the second load despite the host\'s cache headers', async ({ page }) => {
+    let release = 'old';
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+    const server = http.createServer((req, res) => {
+      const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
+      const file = path.join(ROOT, name);
+      if (!fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': types[path.extname(file)], 'Cache-Control': 'max-age=600' });
+      res.end(name === 'js/report.js' ? `// release: ${release}` : fs.readFileSync(file));
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await page.goto(`http://127.0.0.1:${server.address().port}/privacy.html`);
+      await page.evaluate(async () => {
+        const controlled = new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+        await navigator.serviceWorker.register('sw.js');
+        await controlled;
+      });
+      const load = () => page.evaluate(() => fetch('js/report.js').then((r) => r.text()));
+      expect(await load()).toContain('old');
+      release = 'new';
+      await load(); // first load after publishing: cached copy, refreshes in the background
+      await expect.poll(load, { timeout: 5000 }).toContain('new');
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
