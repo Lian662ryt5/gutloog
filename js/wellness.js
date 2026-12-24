@@ -24,57 +24,68 @@ document.addEventListener('DOMContentLoaded', ()=>{
   bindSliderDisplay('wellnessSlider', 'wellnessSliderVal');
   bindSliderDisplay('stressSlider', 'stressSliderVal');
 
+  const CHECKIN_FIELDS = ['wellnessSlider','stressSlider','sleepHoursInput','weightKgInput','tempCInput'];
+  const touchedFields = new Set();  // edited since the last load/save, so never overwritten by one
+  let checkinLoadedFor = null;      // the date whose saved row (or lack of one) the form reflects
+  CHECKIN_FIELDS.forEach(id=> document.getElementById(id)?.addEventListener('input', ()=> touchedFields.add(id)));
+
+  function setField(id, value){
+    if(touchedFields.has(id)) return;
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.value = value;
+    const out = document.getElementById(id + 'Val');
+    if(out) out.textContent = el.value;
+  }
+
   function applyCheckinToForm(row){
-    const wellnessSlider = document.getElementById('wellnessSlider');
-    const stressSlider = document.getElementById('stressSlider');
-    if(wellnessSlider){ wellnessSlider.value = row.wellness; document.getElementById('wellnessSliderVal').textContent = row.wellness; }
-    if(stressSlider){ stressSlider.value = row.stress; document.getElementById('stressSliderVal').textContent = row.stress; }
-    const sleepInput = document.getElementById('sleepHoursInput');
-    const weightInput = document.getElementById('weightKgInput');
-    const tempInput = document.getElementById('tempCInput');
-    if(sleepInput) sleepInput.value = row.sleep_hours ?? '';
-    if(weightInput) weightInput.value = row.weight_kg ?? '';
-    if(tempInput) tempInput.value = row.temp_c ?? '';
+    setField('wellnessSlider', row ? row.wellness : 5);
+    setField('stressSlider', row ? row.stress : 5);
+    setField('sleepHoursInput', row?.sleep_hours ?? '');
+    setField('weightKgInput', row?.weight_kg ?? '');
+    setField('tempCInput', row?.temp_c ?? '');
     const btn = document.getElementById('saveCheckinBtn');
-    if(btn) btn.textContent = 'Update check-in';
+    if(btn) btn.textContent = row ? 'Update check-in' : 'Save check-in';
   }
 
   async function loadTodayCheckin(){
-    try{
-      await ensureAuth();
-      const { data: { user } } = await sb.auth.getUser();
-      if(!user) return;
-      const { data, error } = await sb.from('daily_checkins').select('*')
-        .eq('user_id', user.id).eq('checkin_date', todayLocalDate()).maybeSingle();
-      if(error) throw error;
-      if(data) applyCheckinToForm(data);
-    }catch(e){ console.error('load today check-in failed', e); }
+    const today = todayLocalDate();
+    await ensureAuth();
+    const { data: { user } } = await sb.auth.getUser();
+    if(!user) throw new Error('not signed in');
+    const { data, error } = await sb.from('daily_checkins').select('*')
+      .eq('user_id', user.id).eq('checkin_date', today).maybeSingle();
+    if(error) throw error;
+    applyCheckinToForm(data);
+    checkinLoadedFor = today;
   }
 
   document.getElementById('saveCheckinBtn')?.addEventListener('click', async ()=>{
     const btn = document.getElementById('saveCheckinBtn');
     const statusEl = document.getElementById('checkinStatus');
-    const sleepRaw = document.getElementById('sleepHoursInput').value;
-    const weightRaw = document.getElementById('weightKgInput').value;
-    const tempRaw = document.getElementById('tempCInput').value;
     const numericInputs = ['sleepHoursInput','weightKgInput','tempCInput'].map(id=>document.getElementById(id));
     if(!numericInputs.every(i=>i.reportValidity())) return;
-    const row = {
-      checkin_date: todayLocalDate(),
-      wellness: +document.getElementById('wellnessSlider').value,
-      stress: +document.getElementById('stressSlider').value,
-      sleep_hours: sleepRaw === '' ? null : +sleepRaw,
-      weight_kg: weightRaw === '' ? null : +weightRaw,
-      temp_c: tempRaw === '' ? null : +tempRaw,
-      updated_at: new Date().toISOString(),
-    };
     btn.disabled = true;
     const originalLabel = btn.textContent;
     btn.textContent = 'Saving…';
     statusEl.className = 'report-status';
     statusEl.textContent = '';
     try{
-      await ensureAuth();
+      // Saving replaces the whole day, so make sure the form shows what's
+      // already saved for today first - otherwise a failed or slow load let
+      // this blank out sleep/weight/temperature entered earlier.
+      const today = todayLocalDate();
+      if(checkinLoadedFor !== today) await loadTodayCheckin();
+      const numberOrNull = id => { const v = document.getElementById(id).value; return v === '' ? null : +v; };
+      const row = {
+        checkin_date: today,
+        wellness: +document.getElementById('wellnessSlider').value,
+        stress: +document.getElementById('stressSlider').value,
+        sleep_hours: numberOrNull('sleepHoursInput'),
+        weight_kg: numberOrNull('weightKgInput'),
+        temp_c: numberOrNull('tempCInput'),
+        updated_at: new Date().toISOString(),
+      };
       const { data: { user } } = await sb.auth.getUser();
       if(!user) throw new Error('not signed in');
       const { error } = await sb.from('daily_checkins')
@@ -82,6 +93,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
       if(error) throw error;
       statusEl.className = 'report-status ok';
       statusEl.textContent = 'Check-in saved.';
+      touchedFields.clear();
       btn.textContent = 'Update check-in';
       loadAndRenderWellnessTrend(); // today's save can affect the chart if it's within the visible range
     }catch(e){
@@ -93,7 +105,14 @@ document.addEventListener('DOMContentLoaded', ()=>{
     btn.disabled = false;
   });
 
-  loadTodayCheckin();
+  const refreshCheckin = ()=> loadTodayCheckin().catch(e=> console.error('load today check-in failed', e));
+  refreshCheckin();
+  document.addEventListener('gutlog:newday', ()=>{
+    document.getElementById('checkinStatus').textContent = '';
+    applyCheckinToForm(null); // yesterday's numbers aren't today's
+    refreshCheckin();
+    loadAndRenderWellnessTrend();
+  });
 
   /* ---- Wellness chart (Trends tab) ---- */
   let wellnessTrendRange = 14;

@@ -60,8 +60,14 @@ let ensureAuthPromise = null;
 async function ensureAuth(){
   if(ensureAuthPromise) return ensureAuthPromise;
   ensureAuthPromise = (async ()=>{
-    const { data: { session } } = await sb.auth.getSession();
+    const { data: { session }, error: sessionError } = await sb.auth.getSession();
     if(session) return session;
+    // An error here means a saved login exists but couldn't be refreshed
+    // (typically a bad connection) and is still in storage. Signing in
+    // anonymously now would overwrite it with a new, empty account and
+    // orphan everything the user has logged - so report "no session" and let
+    // the next call retry.
+    if(sessionError){ console.error('Could not refresh the saved session', sessionError); return null; }
     const { data, error } = await sb.auth.signInAnonymously();
     if(error){ console.error('Anonymous sign-in failed', error); return null; }
     return data.session;
@@ -73,3 +79,27 @@ async function ensureAuth(){
   }
 }
 
+// Without a session, reads come back empty with no error (row-level security
+// just hides everything), which would look like "you have no entries". Throws
+// a TypeError so isNetworkError() treats it like being offline: loads show as
+// failed, and saves go to the offline queue.
+async function requireSession(){
+  const session = await ensureAuth();
+  if(!session) throw new TypeError('No session available');
+  return session;
+}
+
+// Supabase returns at most 1000 rows per request, silently. Anything that
+// needs every matching row has to page. makeQuery must return a fresh,
+// consistently ordered query each time.
+const FETCH_PAGE_SIZE = 1000;
+async function fetchAllRows(makeQuery){
+  let all = [];
+  for(let from = 0; ; from += FETCH_PAGE_SIZE){
+    const { data, error } = await makeQuery().range(from, from + FETCH_PAGE_SIZE - 1);
+    if(error) throw error;
+    const rows = data || [];
+    all = all.concat(rows);
+    if(rows.length < FETCH_PAGE_SIZE) return all;
+  }
+}

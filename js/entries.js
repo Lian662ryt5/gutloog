@@ -26,6 +26,9 @@ let entries = [];
 const ENTRIES_PAGE_SIZE = 30;
 let entriesHasMore = true;
 let entriesLoadingMore = false;
+let entriesLoadFailed = false; // so a failed load is never shown as "no entries yet"
+let entriesCursor = null;      // ts of the oldest row fetched so far
+let accountStatsLoaded = false;
 let entriesDateFilter = null; // {from:'YYYY-MM-DD', to:'YYYY-MM-DD'} or null
 
 // Account-wide aggregates, kept separate from the paginated `entries` array
@@ -39,27 +42,27 @@ let totalEntriesCount = 0;   // true total across all kinds, all history
 let totalFoodCount = 0;      // true total, kind='food', all history
 
 async function loadAccountStats(){
-  await ensureAuth();
   const since = new Date(); since.setDate(since.getDate() - STREAK_LOOKBACK_DAYS); since.setHours(0,0,0,0);
   const weekAgo = new Date(Date.now() - 7*86400000).toISOString();
   try{
-    const [streakRes, weekRes, weekAllRes, totalRes, foodRes] = await Promise.all([
-      sb.from('entries').select('ts').eq('kind','stool').gte('ts', since.toISOString()),
+    await requireSession();
+    const [streakRows, weekRes, weekAllRes, totalRes, foodRes] = await Promise.all([
+      fetchAllRows(()=> sb.from('entries').select('ts').eq('kind','stool').gte('ts', since.toISOString()).order('ts',{ascending:false}).order('id')),
       sb.from('entries').select('*').eq('kind','stool').gte('ts', weekAgo),
       sb.from('entries').select('id', { count:'exact', head:true }).gte('ts', weekAgo),
       sb.from('entries').select('id', { count:'exact', head:true }),
       sb.from('entries').select('id', { count:'exact', head:true }).eq('kind','food'),
     ]);
-    if(streakRes.error) throw streakRes.error;
     if(weekRes.error) throw weekRes.error;
     if(weekAllRes.error) throw weekAllRes.error;
     if(totalRes.error) throw totalRes.error;
     if(foodRes.error) throw foodRes.error;
-    streakTimestamps = (streakRes.data || []).map(r=>r.ts);
+    streakTimestamps = streakRows.map(r=>r.ts);
     weeklyStoolEntries = (weekRes.data || []).map(rowToEntry);
     weeklyAllCount = weekAllRes.count || 0;
     totalEntriesCount = totalRes.count || 0;
     totalFoodCount = foodRes.count || 0;
+    accountStatsLoaded = true;
   }catch(e){
     console.error('load account stats failed', e);
   }
@@ -136,13 +139,41 @@ function updateSaveBtn(){
 async function loadEntries(){
   await ensureAuth();
   renderEmailBanner();
-  entries = [];
-  entriesHasMore = true;
+  resetLoadedEntries();
   try{
     await Promise.all([loadMoreEntries(), loadAccountStats(), loadTrendsData()]);
-  }catch(e){ console.error('load entries failed', e); entries = []; render(); }
+  }catch(e){ console.error('load entries failed', e); render(); }
+  await showQueuedEntries();
   syncOfflineQueue();
 }
+
+function resetLoadedEntries(){
+  entries = [];
+  entriesHasMore = true;
+  entriesCursor = null;
+  entriesLoadFailed = false;
+}
+
+// Entries saved offline live only in this device's queue until they sync.
+// Without this they vanished from the list on reload, as if never saved.
+async function showQueuedEntries(){
+  if(entriesDateFilter) return;
+  const queued = await getQueuedEntries();
+  const missing = queued.filter(q=> !entries.some(e=> e.localId === q.localId));
+  if(!missing.length) return;
+  missing.forEach(q=> insertEntryByTime({ ...rowToEntry(q.row), localId: q.localId, pendingSync: true }));
+  render();
+}
+
+// Keeps the list newest-first, which the day headings rely on.
+function insertEntryByTime(entry){
+  const t = new Date(entry.ts).getTime();
+  const i = entries.findIndex(e=> new Date(e.ts).getTime() <= t);
+  if(i === -1) entries.push(entry); else entries.splice(i, 0, entry);
+}
+
+// Reload once back online if the first attempt failed.
+window.addEventListener('online', ()=>{ if(entriesLoadFailed || !accountStatsLoaded) loadEntries(); });
 
 // Cursor-based (not offset-based) so a new entry saved while the user is
 // paginating never shifts/duplicates already-loaded pages - each page's
@@ -154,8 +185,9 @@ async function loadMoreEntries(){
   const btn = document.getElementById('loadMoreEntriesBtn');
   if(btn){ btn.disabled = true; btn.textContent = 'Loading…'; }
   try{
+    await requireSession();
     let query = sb.from('entries').select('*').order('ts', {ascending:false}).limit(ENTRIES_PAGE_SIZE);
-    if(entries.length) query = query.lt('ts', entries[entries.length-1].ts);
+    if(entriesCursor) query = query.lt('ts', entriesCursor);
     if(entriesDateFilter){
       query = query
         .gte('ts', new Date(entriesDateFilter.from + 'T00:00:00').toISOString())
@@ -164,11 +196,15 @@ async function loadMoreEntries(){
     const { data, error } = await query;
     if(error) throw error;
     const rows = (data||[]).map(rowToEntry);
-    entries = entries.concat(rows);
+    // A synced offline entry can already be in the list ahead of its page.
+    entries = entries.concat(rows.filter(r=> !entries.some(e=> e.id === r.id)));
+    if(rows.length) entriesCursor = rows[rows.length-1].ts;
     entriesHasMore = rows.length === ENTRIES_PAGE_SIZE;
+    entriesLoadFailed = false;
   }catch(e){
     console.error('load more entries failed', e);
-    alert('Could not load more entries — check your connection.');
+    if(entriesCursor) alert('Could not load more entries — check your connection.');
+    else entriesLoadFailed = true;
   } finally {
     entriesLoadingMore = false;
   }
@@ -177,17 +213,16 @@ async function loadMoreEntries(){
 
 async function applyEntriesDateFilter(from, to){
   entriesDateFilter = { from, to };
-  entries = [];
-  entriesHasMore = true;
+  resetLoadedEntries();
   await loadMoreEntries();
 }
 
 async function clearEntriesDateFilter(){
   if(!entriesDateFilter) return;
   entriesDateFilter = null;
-  entries = [];
-  entriesHasMore = true;
+  resetLoadedEntries();
   await loadMoreEntries();
+  await showQueuedEntries();
 }
 
 function resetEntriesDateFilterUI(){
@@ -217,7 +252,10 @@ async function renderEmailBanner(){
   const slot = document.getElementById('emailBannerSlot');
   if(!slot) return;
   const { data: { user } } = await sb.auth.getUser();
-  if(user && user.email){
+  const premiumNote = document.getElementById('premiumEmailNote');
+  if(premiumNote) premiumNote.hidden = !user || !!user.email;
+  if(!user){ slot.innerHTML = ''; return; } // offline or not signed in: can't tell, so claim nothing
+  if(user.email){
     slot.innerHTML = `<div class="email-banner done"><div class="eb-title">✓ Data secured</div>Signed in as ${escapeHtml(user.email)} — your log will follow you across devices.</div>`;
     return;
   }
@@ -229,7 +267,9 @@ async function renderEmailBanner(){
         <input type="email" id="secureEmailInput" placeholder="you@example.com" aria-label="Email address">
         <button id="secureEmailBtn">Save</button>
       </div>
+      <button type="button" class="text-link-btn" id="showSignInBtn">Already saved your email? Sign in</button>
     </div>`;
+  document.getElementById('showSignInBtn').addEventListener('click', ()=> renderSignInForm(slot));
   document.getElementById('secureEmailBtn').addEventListener('click', async ()=>{
     const email = document.getElementById('secureEmailInput').value.trim();
     if(!email) return;
@@ -243,6 +283,72 @@ async function renderEmailBanner(){
       console.error('email link failed', e);
       btn.disabled = false; btn.textContent = 'Save';
       alert('Could not send confirmation — check the address and try again.');
+    }
+  });
+}
+
+// For someone who secured their data on another device. Signing in replaces
+// this device's anonymous account, which nobody can get back into afterwards,
+// so it warns first if anything has been logged here.
+function renderSignInForm(slot){
+  slot.innerHTML = `
+    <div class="email-banner">
+      <div class="eb-title">Sign in to your existing log</div>
+      Enter the email you saved. We'll send you a sign-in email — no password needed.
+      <div class="eb-row">
+        <input type="email" id="signInEmailInput" placeholder="you@example.com" aria-label="Email address" autocomplete="email">
+        <button type="button" id="signInSendBtn">Send</button>
+      </div>
+      <button type="button" class="text-link-btn" id="signInBackBtn">Back</button>
+    </div>`;
+  document.getElementById('signInEmailInput').focus();
+  document.getElementById('signInBackBtn').addEventListener('click', renderEmailBanner);
+  document.getElementById('signInSendBtn').addEventListener('click', async ()=>{
+    const email = document.getElementById('signInEmailInput').value.trim();
+    if(!email) return;
+    if((entries.length || totalEntriesCount || !accountStatsLoaded)
+      && !confirm('Signing in switches this device to your saved log. Anything logged on this device so far will not be moved across, and you will not be able to get back to it. Export it first if you want to keep it. Continue?')) return;
+    const btn = document.getElementById('signInSendBtn');
+    btn.disabled = true; btn.textContent = 'Sending…';
+    try{
+      const { error } = await sb.auth.signInWithOtp({
+        email, options: { shouldCreateUser: false, emailRedirectTo: window.location.origin + window.location.pathname },
+      });
+      if(error) throw error;
+      renderSignInCodeForm(slot, email);
+    }catch(e){
+      console.error('send sign-in email failed', e);
+      btn.disabled = false; btn.textContent = 'Send';
+      alert('Could not send the email. Check it is the address you saved before, wait a minute, and try again.');
+    }
+  });
+}
+
+function renderSignInCodeForm(slot, email){
+  slot.innerHTML = `
+    <div class="email-banner">
+      <div class="eb-title">Check your inbox</div>
+      We sent a sign-in email to ${escapeHtml(email)}. Open its link in this same browser. If the email shows a code, you can type that here instead.
+      <div class="eb-row">
+        <input type="text" id="signInCodeInput" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" aria-label="Sign-in code">
+        <button type="button" id="signInCodeBtn">Sign in</button>
+      </div>
+      <button type="button" class="text-link-btn" id="signInBackBtn">Back</button>
+    </div>`;
+  document.getElementById('signInBackBtn').addEventListener('click', renderEmailBanner);
+  document.getElementById('signInCodeBtn').addEventListener('click', async ()=>{
+    const token = document.getElementById('signInCodeInput').value.trim();
+    if(!token) return;
+    const btn = document.getElementById('signInCodeBtn');
+    btn.disabled = true; btn.textContent = 'Signing in…';
+    try{
+      const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' });
+      if(error) throw error;
+      window.location.reload(); // everything on screen belongs to the previous account
+    }catch(e){
+      console.error('sign-in code failed', e);
+      btn.disabled = false; btn.textContent = 'Sign in';
+      alert('That code did not work. Check it, or go back and send a new email.');
     }
   });
 }
@@ -274,6 +380,7 @@ document.getElementById('saveBtn').addEventListener('click', async ()=>{
   let savedOnline = false;
   try{
     if(!navigator.onLine) throw new Error('offline');
+    await requireSession();
     const { data, error } = await sb.from('entries').insert(row).select().single();
     if(error) throw error;
     if(entriesDateFilter) resetEntriesDateFilterUI(); // so the new entry is visible, not hidden by a stale range
@@ -298,9 +405,12 @@ document.getElementById('saveBtn').addEventListener('click', async ()=>{
     }
   }
   selectedType = null; selectedTags = new Set(); selectedPain = null;
-  [...grid.children].forEach(c=>c.classList.remove('selected'));
-  document.querySelectorAll('.toggle').forEach(b=>b.classList.remove('on'));
-  [...painDots.children].forEach(c=>c.classList.remove('on'));
+  // Only this form's own tag toggles: .toggle is also used by the restroom
+  // form and the report presets, which must keep their selection.
+  const clearPressed = (el, cls)=>{ el.classList.remove(cls); el.setAttribute('aria-pressed', 'false'); };
+  [...grid.children].forEach(c=> clearPressed(c, 'selected'));
+  document.querySelectorAll('.toggle[data-tag]').forEach(b=> clearPressed(b, 'on'));
+  [...painDots.children].forEach(c=> clearPressed(c, 'on'));
   document.getElementById('noteInput').value = '';
   restLinkSelect.value = '';
   updateSaveBtn();
@@ -309,7 +419,10 @@ document.getElementById('saveBtn').addEventListener('click', async ()=>{
 });
 
 function csvField(v){
-  const s = (v===null||v===undefined) ? '' : String(v);
+  let s = (v===null||v===undefined) ? '' : String(v);
+  // A cell starting with one of these is run as a formula by Excel/Sheets,
+  // and product names come from a public database.
+  if(/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return `"${s.replace(/"/g,'""')}"`;
 }
 
@@ -339,14 +452,45 @@ async function fetchAllEntriesForExport(){
   return all;
 }
 
+// Daily check-ins and tracked medication doses, in the same columns.
+async function fetchTrackerRowsForExport(){
+  const { data: { user } } = await sb.auth.getUser();
+  if(!user) throw new Error('not signed in');
+  const from = entriesDateFilter?.from, to = entriesDateFilter?.to;
+  const checkins = await fetchAllRows(()=>{
+    let q = sb.from('daily_checkins').select('*').eq('user_id', user.id);
+    if(from) q = q.gte('checkin_date', from).lte('checkin_date', to);
+    return q.order('checkin_date', {ascending:false});
+  });
+  const doses = await fetchAllRows(()=>{
+    let q = sb.from('medication_doses').select('*').eq('user_id', user.id).eq('skipped', false);
+    if(from) q = q.gte('taken_at', new Date(from + 'T00:00:00').toISOString()).lte('taken_at', new Date(to + 'T23:59:59.999').toISOString());
+    return q.order('taken_at', {ascending:false}).order('id');
+  });
+  const { data: meds, error } = await sb.from('medications').select('id, name, dose').eq('user_id', user.id);
+  if(error) throw error;
+  const medById = Object.fromEntries((meds||[]).map(m=>[m.id, m]));
+  return [
+    ...checkins.map(c=>[new Date(c.checkin_date + 'T00:00:00').toLocaleDateString(), '', 'Check-in', '', '', '', '', '', [
+      `Wellness ${c.wellness}/10`, `Stress ${c.stress}/10`,
+      c.sleep_hours != null && `Sleep ${c.sleep_hours}h`, c.weight_kg != null && `Weight ${c.weight_kg}kg`, c.temp_c != null && `Temp ${c.temp_c}°C`,
+    ].filter(Boolean).join('; ')]),
+    ...doses.map(d=>{
+      const at = new Date(d.taken_at), m = medById[d.medication_id];
+      return [at.toLocaleDateString(), at.toLocaleTimeString(), 'Medication', '', '', '', '', '', m ? [m.name, m.dose].filter(Boolean).join(' ') : ''];
+    }),
+  ];
+}
+
 document.getElementById('exportBtn').addEventListener('click', async ()=>{
   const exportBtnEl = document.getElementById('exportBtn');
   exportBtnEl.disabled = true;
   exportBtnEl.textContent = 'Exporting…';
-  let allEntries;
+  let allEntries, trackerRows;
   try{
-    await ensureAuth();
+    await requireSession();
     allEntries = await fetchAllEntriesForExport();
+    trackerRows = await fetchTrackerRowsForExport();
   }catch(e){
     console.error('export fetch failed', e);
     alert('Could not export — check your connection and try again.');
@@ -356,7 +500,7 @@ document.getElementById('exportBtn').addEventListener('click', async ()=>{
   }
   exportBtnEl.disabled = false;
   exportBtnEl.textContent = 'Export';
-  if(!allEntries.length){ alert('No entries to export.'); return; }
+  if(!allEntries.length && !trackerRows.length){ alert('No entries to export.'); return; }
   const header = ['Date','Time','Kind','Bristol Type','Tags','Pain','Food','Brand','Notes'].map(csvField).join(',') + '\n';
   const rows = allEntries.map(e=>{
     const d = new Date(e.ts);
@@ -368,12 +512,12 @@ document.getElementById('exportBtn').addEventListener('click', async ()=>{
       return [d.toLocaleDateString(), d.toLocaleTimeString(), KIND_META[e.kind].label, '', '', '', '', '', e.note||''].map(csvField).join(',');
     }
     return [d.toLocaleDateString(), d.toLocaleTimeString(), 'Symptom', e.type, e.tags.join('; '), painTxt, '', '', e.note||''].map(csvField).join(',');
-  }).join('\n');
+  }).concat(trackerRows.map(r=> r.map(csvField).join(','))).join('\n');
   const blob = new Blob([header+rows], {type:'text/csv'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = 'gut-log-export.csv';
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(()=> URL.revokeObjectURL(url), 10000); // Safari can still be reading it right after click()
 });
 

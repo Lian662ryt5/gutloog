@@ -8,6 +8,7 @@ const RESTROOMS_PAGE_SIZE = 20;
 let restroomsOffset = 0;
 let restroomsHasMore = true;
 let restroomsLoadingMore = false;
+let restroomsLoadFailed = false;
 let restroomsAreaFilter = '';
 let restroomsStarFilter = 0;
 let filterDebounceTimer = null;
@@ -65,6 +66,14 @@ function haversineKm(lat1, lng1, lat2, lng2){
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
 
+// Safari blocks a tab opened after waiting for the location, with no error -
+// the button just looked dead. Offer a link to tap instead.
+function openMapsSearch(url){
+  if(window.open(url, '_blank')) return;
+  document.getElementById('nearbyStatus').insertAdjacentHTML('beforeend',
+    ` <a class="maps-fallback" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open Google Maps</a>`);
+}
+
 // Restrooms are a shared, growing table - fetching all of them just to find
 // the nearest few would get slower for everyone over time. Bounded to spots
 // that actually have coordinates (the only ones relevant here), capped at a
@@ -85,7 +94,7 @@ document.getElementById('findNearbyBtn').addEventListener('click', ()=>{
   if(!navigator.geolocation){
     status.className = 'err';
     status.textContent = "Your browser doesn't support location — opening a general search instead.";
-    window.open('https://www.google.com/maps/search/public+restroom+near+me', '_blank');
+    openMapsSearch('https://www.google.com/maps/search/public+restroom+near+me');
     return;
   }
   btn.disabled = true;
@@ -97,7 +106,7 @@ document.getElementById('findNearbyBtn').addEventListener('click', ()=>{
       const {latitude, longitude} = pos.coords;
       btn.disabled = false;
       label.textContent = 'Open nearby public restrooms in Maps';
-      window.open(`https://www.google.com/maps/search/public+restroom/@${latitude},${longitude},16z`, '_blank');
+      openMapsSearch(`https://www.google.com/maps/search/public+restroom/@${latitude},${longitude},16z`);
       const withCoords = await fetchRestroomsWithCoords();
       if(!withCoords.length){
         nearbyList.innerHTML = '';
@@ -120,7 +129,7 @@ document.getElementById('findNearbyBtn').addEventListener('click', ()=>{
       status.textContent = err.code === 1
         ? "Location access was denied, so this opens a general nearby search instead. You can allow location in your browser's site settings to get exact results next time."
         : "Couldn't get your exact location — opening a general nearby search instead.";
-      window.open('https://www.google.com/maps/search/public+restroom+near+me', '_blank');
+      openMapsSearch('https://www.google.com/maps/search/public+restroom+near+me');
     },
     { timeout: 8000 }
   );
@@ -248,7 +257,7 @@ async function loadMoreRestrooms(){
   if(btn){ btn.disabled = true; btn.textContent = 'Loading…'; }
   try{
     let query = sb.from('restrooms').select('*')
-      .order('clean', {ascending:false})
+      .order('clean', {ascending:false, nullsFirst:false})
       .order('id', {ascending:false})
       .range(restroomsOffset, restroomsOffset + RESTROOMS_PAGE_SIZE - 1);
     if(restroomsAreaFilter) query = query.or(`name.ilike.%${restroomsAreaFilter}%,loc.ilike.%${restroomsAreaFilter}%`);
@@ -259,9 +268,11 @@ async function loadMoreRestrooms(){
     restrooms = restrooms.concat(rows);
     restroomsOffset += rows.length;
     restroomsHasMore = rows.length === RESTROOMS_PAGE_SIZE;
+    restroomsLoadFailed = false;
   }catch(e){
     console.error('load restrooms failed', e);
-    alert('Could not load more spots — check your connection.');
+    if(restroomsOffset) alert('Could not load more spots — check your connection.');
+    else restroomsLoadFailed = true;
   } finally {
     restroomsLoadingMore = false;
   }
@@ -367,7 +378,7 @@ document.getElementById('saveRestBtn').addEventListener('click', async ()=>{
   document.getElementById('photoPreview').style.display = 'none';
   document.getElementById('photoInput').value = '';
   [...cleanScale.children].forEach(c=>{ c.classList.remove('on'); c.setAttribute('aria-pressed', 'false'); });
-  restFlagsWrap.querySelectorAll('.toggle').forEach(b=>b.classList.remove('on'));
+  restFlagsWrap.querySelectorAll('.toggle').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
   restBtn.disabled = false;
   restBtn.textContent = 'Save restroom';
   renderRestrooms();
@@ -386,6 +397,11 @@ function renderRestrooms(){
   renderAchievements();
   renderProfile();
   const list = document.getElementById('restList');
+  if(!restrooms.length && restroomsLoadFailed){
+    list.innerHTML = '<div class="empty">Could not load saved spots — check your connection.<br><button type="button" class="text-link-btn" id="retryRestroomsBtn">Try again</button></div>';
+    document.getElementById('retryRestroomsBtn').addEventListener('click', loadRestrooms);
+    return;
+  }
   if(!restrooms.length){
     const filtered = restroomsAreaFilter || restroomsStarFilter;
     list.innerHTML = filtered

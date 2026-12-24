@@ -23,7 +23,10 @@ async function startScan(){
   document.getElementById('scanClose').focus();
   scanStatus.textContent = 'Point your camera at the barcode…';
   try{
-    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    // Cancelled while the permission prompt was open: release the camera.
+    if(!scanModal.classList.contains('open')){ stream.getTracks().forEach(t=>t.stop()); return; }
+    scanStream = stream;
     scanVideo.srcObject = scanStream;
     const detector = new BarcodeDetector({ formats: ['ean_13','ean_8','upc_a','upc_e'] });
     const loop = async () => {
@@ -127,6 +130,13 @@ document.getElementById('foodManualBtn').addEventListener('click', async ()=>{
   btn.textContent = 'Log';
 });
 
+// The phone keyboard's Go/Enter key does the same as the button beside it.
+[['foodNameInput','foodManualBtn'], ['medicationNoteInput','medicationLogBtn']].forEach(([inputId, btnId])=>{
+  document.getElementById(inputId).addEventListener('keydown', e=>{
+    if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); document.getElementById(btnId).click(); }
+  });
+});
+
 let attachedFoodPhotoBlob = null;
 let attachedFoodPhotoPreviewUrl = null;
 
@@ -205,6 +215,7 @@ async function saveFoodEntry(f){
   let savedOnline = false;
   try{
     if(!navigator.onLine) throw new Error('offline');
+    await requireSession();
     const { data, error } = await sb.from('entries').insert(row).select().single();
     if(error) throw error;
     entries.unshift(rowToEntry(data));
@@ -240,6 +251,7 @@ async function saveSimpleEntry(kind, note){
   let savedOnline = false;
   try{
     if(!navigator.onLine) throw new Error('offline');
+    await requireSession();
     const { data, error } = await sb.from('entries').insert(row).select().single();
     if(error) throw error;
     entries.unshift(rowToEntry(data));
@@ -292,13 +304,18 @@ function render(){
   if(typeof renderTrends === 'function') renderTrends();
   if(typeof renderDashboard === 'function') renderDashboard();
   const list = document.getElementById('logList');
+  if(!entries.length && entriesLoadFailed){
+    list.innerHTML = '<div class="empty">Could not load your entries — check your connection.<br><button type="button" class="text-link-btn" id="retryEntriesBtn">Try again</button></div>';
+    document.getElementById('retryEntriesBtn').addEventListener('click', loadEntries);
+    return;
+  }
   if(!entries.length){
     list.innerHTML = entriesDateFilter
       ? '<div class="empty">No entries in that date range.</div>'
       : '<div class="empty">No entries yet — log your first one above.</div>';
     return;
   }
-  let html = '';
+  let html = entriesLoadFailed ? '<div class="empty">Could not load your earlier entries — check your connection.</div>' : '';
   let lastDay = null;
   entries.forEach(e=>{
     const dl = dayLabel(e.ts);
@@ -340,7 +357,7 @@ function render(){
       </div>
     </div>`;
   });
-  if(entriesHasMore){
+  if(entriesHasMore && !entriesLoadFailed){
     html += `<button class="loc-btn" type="button" id="loadMoreEntriesBtn" style="width:100%;margin-top:10px;">Load more</button>`;
   } else if(entries.length >= ENTRIES_PAGE_SIZE){
     html += `<div class="foot-note" style="margin-top:10px;padding:0;">That's everything${entriesDateFilter ? ' in this range' : ''}.</div>`;
@@ -376,9 +393,9 @@ function renderStats(){
   const flareCount = week.filter(e=> e.tags.includes('blood') || e.tags.includes('urgent') || (e.pain!==null && e.pain>=2)).length;
   const avgType = week.length ? (week.reduce((s,e)=>s+e.type,0)/week.length).toFixed(1) : '—';
   strip.innerHTML = `
-    <div class="stat"><div class="n">${weeklyAllCount}</div><div class="l">Past 7 days</div></div>
+    <div class="stat"><div class="n">${accountStatsLoaded ? weeklyAllCount : '—'}</div><div class="l">Past 7 days</div></div>
     <div class="stat"><div class="n">${avgType}</div><div class="l">Avg type</div></div>
-    <div class="stat"><div class="n">${flareCount}</div><div class="l">Flagged</div></div>
+    <div class="stat"><div class="n">${accountStatsLoaded ? flareCount : '—'}</div><div class="l">Flagged</div></div>
   `;
 }
 

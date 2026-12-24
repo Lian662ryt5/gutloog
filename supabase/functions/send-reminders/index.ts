@@ -1,3 +1,5 @@
+// NEEDS REDEPLOYING: the snooze fix below (sinceSnooze) is not live yet.
+//
 // Deployed to the "gut log" Supabase project (iftxfnhwdyqzllzmjoca) with
 // verify_jwt disabled, and invoked every 15 minutes by a pg_cron job
 // ("send-reminders-every-15-min") calling this URL via pg_net - see the
@@ -131,8 +133,9 @@ Deno.serve(async (req) => {
           return diff >= 0 && diff < 15; // fires within the 15-min tick after the scheduled time
         });
       }
-      if (!due) continue;
-
+      // A snooze ends 30 minutes after it was tapped, by which time the
+      // scheduled slot above is long over - so without this, "Snooze 30m"
+      // silently cancelled the reminder instead of delaying it.
       const { data: logRow } = await supabase
         .from("reminder_log")
         .select("*")
@@ -140,6 +143,9 @@ Deno.serve(async (req) => {
         .eq("reminder_type", type)
         .eq("local_date", localDate)
         .maybeSingle();
+
+      const sinceSnooze = logRow?.snoozed_until ? now.getTime() - new Date(logRow.snoozed_until).getTime() : -1;
+      if (!due && !(sinceSnooze >= 0 && sinceSnooze < 15 * 60000)) continue;
 
       if (logRow) {
         if (logRow.dismissed) { skipped++; continue; }

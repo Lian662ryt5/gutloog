@@ -293,6 +293,7 @@ async function handleReminderUrlParams(){
       const row = { ts: new Date().toISOString(), kind: quicklog, note: '' };
       try{
         if(!navigator.onLine) throw new Error('offline');
+        await requireSession();
         const { data, error } = await sb.from('entries').insert(row).select().single();
         if(error) throw error;
         entries.unshift(rowToEntry(data));

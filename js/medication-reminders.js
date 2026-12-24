@@ -48,6 +48,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
           const scheduled = new Date(now); scheduled.setHours(h, m, 0, 0);
           const dueMs = now - scheduled;
           if(dueMs < 0 || dueMs > DOSE_WINDOW_MS) continue;
+          if(med.created_at && new Date(med.created_at) > scheduled) continue; // added after this slot, so it was never due
 
           const { data: logRow, error: logErr } = await sb.from('medication_reminder_log')
             .select('user_id').eq('user_id', user.id).eq('medication_id', med.id)

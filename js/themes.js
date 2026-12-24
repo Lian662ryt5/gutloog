@@ -64,7 +64,7 @@ function renderThemes(){
     : '';
   if(isFree){
     const upBtn = document.getElementById('themeUpgradeBtn');
-    if(upBtn) upBtn.addEventListener('click', ()=> switchTab('home'));
+    if(upBtn) upBtn.addEventListener('click', goToPremium);
   }
   grid.innerHTML = THEMES.map(t=>{
     const isActive = activeTheme === t.key;

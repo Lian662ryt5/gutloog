@@ -30,7 +30,9 @@ function renderTodayCard(){
   const flaggedToday = stoolToday.filter(e=> e.tags.includes('blood') || e.tags.includes('urgent') || (e.pain!==null && e.pain>=2));
 
   let line;
-  if(!todays.length){
+  if(!todays.length && entriesLoadFailed){
+    line = "Couldn't load your entries — check your connection.";
+  } else if(!todays.length){
     line = "Nothing logged yet today.";
   } else {
     const parts = [];
@@ -46,7 +48,7 @@ function renderTodayCard(){
   summaryEl.innerHTML = `
     <div class="dash-today-line">${line}</div>
     <div class="home-stats">
-      <div class="stat"><div class="n">${totalEntriesCount}</div><div class="l">Total logs</div></div>
+      <div class="stat"><div class="n">${accountStatsLoaded ? totalEntriesCount : '—'}</div><div class="l">Total logs</div></div>
       <div class="stat"><div class="n">${totalRestroomsCount}</div><div class="l">Saved spots</div></div>
     </div>
   `;
@@ -76,6 +78,10 @@ function recentActivityLabel(e){
 function renderRecentActivity(){
   const list = document.getElementById('recentActivityList');
   if(!list) return;
+  if(!entries.length && entriesLoadFailed){
+    list.innerHTML = '<div class="empty">Could not load your entries — check your connection.</div>';
+    return;
+  }
   if(!entries.length){
     list.innerHTML = '<div class="empty">Nothing logged yet — your recent entries will show up here.<br><button type="button" class="text-link-btn" id="emptyLogNowBtn">Log your first entry</button></div>';
     document.getElementById('emptyLogNowBtn').addEventListener('click', ()=> switchTab('log'));
@@ -150,6 +156,10 @@ function renderInsights(){
   const el = document.getElementById('insightsList');
   if(!el) return;
 
+  if(!accountStatsLoaded){
+    el.innerHTML = `<div class="empty">Insights will show here once your entries have loaded.</div>`;
+    return;
+  }
   if(streakTimestamps.length < 3){
     el.innerHTML = `<div class="empty">Log a few more entries to start seeing insights here.</div>`;
     return;
@@ -185,3 +195,17 @@ function renderDashboard(){
 }
 
 document.getElementById('viewAllActivityBtn')?.addEventListener('click', ()=> switchTab('log'));
+
+/* An installed app can stay open for days. Without this, "today" stayed the
+   day it was opened: yesterday's check-in, a stale streak, and a doctor
+   report whose end date left out the newest entries. */
+let shownDay = new Date().toDateString();
+function refreshIfNewDay(){
+  const now = new Date().toDateString();
+  if(document.hidden || now === shownDay) return;
+  shownDay = now;
+  loadEntries();
+  document.dispatchEvent(new Event('gutlog:newday'));
+}
+document.addEventListener('visibilitychange', refreshIfNewDay);
+setInterval(refreshIfNewDay, 60000);

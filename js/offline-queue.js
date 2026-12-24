@@ -115,6 +115,7 @@ async function syncOfflineQueue(){
     const queued = await getQueuedEntries();
     if(!queued.length){ stopSyncIntervalIfIdle(); return; }
     ensureSyncIntervalRunning();
+    if(!await ensureAuth()) return; // the interval retries once there's a session again
     let syncedCount = 0;
     for(const item of queued){
       try{
@@ -122,7 +123,7 @@ async function syncOfflineQueue(){
         if(error) throw error;
         await removeQueuedEntry(item.localId);
         entries = entries.filter(e=> e.localId !== item.localId);
-        entries.unshift(rowToEntry(data));
+        insertEntryByTime(rowToEntry(data));
         syncedCount++;
       }catch(e){
         if(isNetworkError(e)) break; // still offline — stop and retry later

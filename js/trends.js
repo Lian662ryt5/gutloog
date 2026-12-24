@@ -10,6 +10,7 @@ let trendRange = 14;
 const TRENDS_LOOKBACK_DAYS = 180;
 let trendsStoolEntries = [];
 let trendsFoodEntries = [];
+let trendsLoadFailed = false;
 
 document.querySelectorAll('.trend-tabs button').forEach(btn=>{
   btn.addEventListener('click', ()=>{
@@ -21,24 +22,31 @@ document.querySelectorAll('.trend-tabs button').forEach(btn=>{
 });
 
 async function loadTrendsData(){
-  await ensureAuth();
   const since = new Date(); since.setDate(since.getDate() - TRENDS_LOOKBACK_DAYS); since.setHours(0,0,0,0);
   try{
-    const [stoolRes, foodRes] = await Promise.all([
-      sb.from('entries').select('*').eq('kind','stool').gte('ts', since.toISOString()).order('ts',{ascending:false}),
-      sb.from('entries').select('*').eq('kind','food').gte('ts', since.toISOString()).order('ts',{ascending:false}),
-    ]);
-    if(stoolRes.error) throw stoolRes.error;
-    if(foodRes.error) throw foodRes.error;
-    trendsStoolEntries = (stoolRes.data || []).map(rowToEntry);
-    trendsFoodEntries = (foodRes.data || []).map(rowToEntry);
-  }catch(e){ console.error('load trends data failed', e); }
+    await requireSession();
+    const rowsOfKind = kind => fetchAllRows(()=> sb.from('entries').select('*').eq('kind', kind)
+      .gte('ts', since.toISOString()).order('ts',{ascending:false}).order('id'));
+    const [stoolRows, foodRows] = await Promise.all([rowsOfKind('stool'), rowsOfKind('food')]);
+    trendsStoolEntries = stoolRows.map(rowToEntry);
+    trendsFoodEntries = foodRows.map(rowToEntry);
+    trendsLoadFailed = false;
+  }catch(e){ console.error('load trends data failed', e); trendsLoadFailed = true; }
   renderTrends();
+  renderDashboard(); // its trends preview and insights use this data too
+  document.dispatchEvent(new Event('gutlog:trends-loaded'));
 }
 
 function renderTrends(){
   const chart = document.getElementById('trendChart');
   if(!chart) return;
+  if(trendsLoadFailed && !trendsStoolEntries.length){
+    const msg = '<div class="empty">Could not load your entries — check your connection.</div>';
+    chart.innerHTML = msg;
+    document.getElementById('trendByLocation').innerHTML = msg;
+    document.getElementById('foodCorrelation').innerHTML = msg;
+    return;
+  }
   const days = [];
   for(let i=trendRange-1;i>=0;i--){
     const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
@@ -147,6 +155,10 @@ function renderFoodCorrelation(){
 function renderTrendsSnapshot(){
   const el = document.getElementById('trendsSnapshot');
   if(!el) return;
+  if(!trendsStoolEntries.length && trendsLoadFailed){
+    el.innerHTML = '<div class="empty">Could not load your entries — check your connection.</div>';
+    return;
+  }
   if(!trendsStoolEntries.length){
     el.innerHTML = '<div class="empty">Log a few entries to start seeing trends here.</div>';
     return;
@@ -217,6 +229,7 @@ function renderQuickRepeat(){
     let savedOnline = false;
     try{
       if(!navigator.onLine) throw new Error('offline');
+      await requireSession();
       const { data, error } = await sb.from('entries').insert(row).select().single();
       if(error) throw error;
       entries.unshift(rowToEntry(data));

@@ -29,7 +29,7 @@ function ensureJsPDFLoaded(){
 // calendar days), batched like fetchAllEntriesForExport() so an
 // arbitrarily long report range can't silently drop rows.
 async function fetchEntriesForReport(fromDate, toDate){
-  await ensureAuth();
+  await requireSession();
   const fromISO = new Date(fromDate + 'T00:00:00').toISOString();
   const toISO = new Date(toDate + 'T23:59:59.999').toISOString();
   const BATCH = 1000;
@@ -54,10 +54,31 @@ function reportIsFlagged(e){
   return e.tags.includes('blood') || e.tags.includes('urgent') || (e.pain!==null && e.pain>=2);
 }
 
-function computeReportData(rows, fromDate, toDate){
+// Doses logged with the medication tracker's Take button. They live in their
+// own table, so the report used to leave them out of the medication log.
+async function fetchDosesForReport(fromDate, toDate){
+  await ensureAuth();
+  const { data: { user } } = await sb.auth.getUser();
+  if(!user) throw new Error('not signed in');
+  const { data: meds, error } = await sb.from('medications').select('id, name, dose').eq('user_id', user.id);
+  if(error) throw error;
+  const byId = Object.fromEntries((meds||[]).map(m=>[m.id, m]));
+  const doses = await fetchAllRows(()=> sb.from('medication_doses').select('*')
+    .eq('user_id', user.id).eq('skipped', false)
+    .gte('taken_at', new Date(fromDate + 'T00:00:00').toISOString())
+    .lte('taken_at', new Date(toDate + 'T23:59:59.999').toISOString())
+    .order('taken_at', {ascending:true}).order('id'));
+  return doses.map(d=>{
+    const med = byId[d.medication_id];
+    return { ts: d.taken_at, note: med ? [med.name, med.dose].filter(Boolean).join(' ') : 'Medication' };
+  });
+}
+
+function computeReportData(rows, fromDate, toDate, doses){
   const stoolEntries = rows.filter(e=>e.kind==='stool');
   const foodEntries = rows.filter(e=>e.kind==='food');
-  const medicationEntries = rows.filter(e=>e.kind==='medication');
+  const medicationEntries = rows.filter(e=>e.kind==='medication').concat(doses || [])
+    .sort((a,b)=> new Date(a.ts) - new Date(b.ts));
   const flares = stoolEntries.filter(reportIsFlagged);
 
   const bristolCounts = [0,0,0,0,0,0,0];
@@ -86,7 +107,7 @@ function computeReportData(rows, fromDate, toDate){
     {metric:'Most common Bristol type', value: mostCommonType!==null ? `Type ${mostCommonType+1} — ${BRISTOL[mostCommonType].label}` : 'No symptom entries logged'},
     {metric:'Flagged entries (blood, urgency, or pain 2+)', value:String(flares.length)},
     {metric:'Food entries logged', value:String(foodEntries.length)},
-    {metric:'Medication entries logged', value:String(medicationEntries.length)},
+    {metric:'Medication entries logged', value:String(medicationEntries.length) + (doses ? '' : ' (tracker doses not loaded)')},
   ];
 
   // Monday-start weekly buckets.
@@ -311,7 +332,10 @@ async function generateDoctorReportPDF(fromDate, toDate){
   await ensureJsPDFLoaded();
   const { jsPDF } = window.jspdf;
   const rows = await fetchEntriesForReport(fromDate, toDate);
-  const data = computeReportData(rows, fromDate, toDate);
+  let doses = null; // null means "couldn't load", as with wellnessRows below
+  try{ doses = await fetchDosesForReport(fromDate, toDate); }
+  catch(e){ console.error('load medication doses for report failed', e); }
+  const data = computeReportData(rows, fromDate, toDate, doses);
   const rangeLabel = `${formatReportDate(fromDate)} – ${formatReportDate(toDate)}`;
 
   // null means "couldn't load", which the report must not present as "none logged".
@@ -404,12 +428,13 @@ async function generateDoctorReportPDF(fromDate, toDate){
   }
 
   y = rptSectionHeading(doc, y, `Medication log (${data.medicationRows.length})`);
+  if(!doses) y = rptEmptyNote(doc, y, 'Doses from the medication tracker could not be loaded for this report.');
   if(data.medicationRows.length){
     y = rptDrawTable(doc, y,
       [{header:'Date', key:'date', width:35}, {header:'Time', key:'time', width:30}, {header:'Note', key:'note', width:115}],
       data.medicationRows
     );
-  } else {
+  } else if(doses){
     y = rptEmptyNote(doc, y, 'No medication entries logged in this period.');
   }
 
@@ -465,7 +490,7 @@ function setReportPreset(days){
   if(!fromEl || !toEl) return;
   toEl.value = todayIsoDate();
   fromEl.value = days === 'all'
-    ? (profileCreatedAt ? profileCreatedAt.slice(0,10) : '2000-01-01')
+    ? (profileCreatedAt ? localIsoDate(new Date(profileCreatedAt)) : '2000-01-01')
     : isoDateNDaysAgo(days);
 }
 
@@ -486,6 +511,16 @@ document.querySelectorAll('#reportPresets [data-preset]').forEach(btn=>{
 setReportPreset(90);
 document.querySelector('#reportPresets [data-preset="90"]')?.classList.add('on');
 document.querySelector('#reportPresets [data-preset="90"]')?.setAttribute('aria-pressed', 'true');
+
+// Move a preset range's end date on when the app is left open overnight.
+document.addEventListener('gutlog:newday', ()=>{
+  const preset = document.querySelector('#reportPresets [data-preset].on')?.dataset.preset;
+  if(preset) setReportPreset(preset === 'all' ? 'all' : +preset);
+});
+// A hand-picked date no longer matches the highlighted preset.
+['reportFromInput','reportToInput'].forEach(id=> document.getElementById(id)?.addEventListener('change', ()=>{
+  document.querySelectorAll('#reportPresets [data-preset]').forEach(b=>{ b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); });
+}));
 
 document.getElementById('generateReportBtn')?.addEventListener('click', async ()=>{
   const from = document.getElementById('reportFromInput').value;
