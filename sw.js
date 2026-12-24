@@ -7,7 +7,7 @@
 
    Bump CACHE_VERSION whenever the shell file list below changes, so
    returning visitors pick up the new files instead of a stale cache. */
-const CACHE_VERSION = 'v8';
+const CACHE_VERSION = 'v9';
 const CACHE_NAME = `gutlog-shell-${CACHE_VERSION}`;
 
 const SHELL_FILES = [
@@ -39,6 +39,7 @@ const SHELL_FILES = [
   'js/report.js',
   'js/reminders.js',
   'js/dashboard.js',
+  'js/premium.js',
   'js/onboarding.js',
   'js/main.js'
 ];
@@ -107,7 +108,8 @@ self.addEventListener('fetch', event => {
   // Stale-while-revalidate: serve the cached shell instantly, then refresh
   // the cache in the background so the next visit picks up any update.
   event.respondWith(
-    caches.match(req).then(cached => {
+    // Notification taps open './?quicklog=…': same page, so ignore the query.
+    caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then(cached => {
       // 'no-cache' revalidates with the server. GitHub Pages sends
       // max-age=600, so a plain fetch would re-save the old file for up to
       // ten minutes after a release.

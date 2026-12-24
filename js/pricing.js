@@ -4,7 +4,17 @@ const PLANS = [
   { key: 'annual', name: 'Annual', price: '£24.99', period: '/year', badge: '7-day free trial · Best value', link: 'https://buy.stripe.com/00w4gBece8CGb8wbYq97G04' },
   { key: 'lifetime', name: 'Lifetime', price: '£39.99', period: ' once', link: 'https://buy.stripe.com/5kQbJ35FI3imfoMgeG97G02' }
 ];
+// The five sections of js/premium.js.
+const PREMIUM_INSIGHT_PERKS = [
+  'How the last 30 days compare with the 30 before',
+  'Which foods come before flagged entries more often than usual',
+  'Your sleep and stress on flagged days and other days',
+  'What time of day your symptoms happen',
+  'How many of your medication doses you logged',
+];
 let currentTier = 'free';
+let profileLoaded = false;     // false until the plan is actually known - "free" above is only a default
+let profileLoadFailed = false;
 let currentUserId = null;
 let currentUsername = null;
 let currentAvatarUrl = null;
@@ -22,6 +32,8 @@ function renderPricing(){
     badge.textContent = 'Free';
     badge.classList.add('free');
   }
+  const perks = document.getElementById('premiumPerks');
+  if(perks) perks.innerHTML = [...PREMIUM_INSIGHT_PERKS, 'Save any theme so it stays on'].map(p=>`<li>${p}</li>`).join('');
   grid.innerHTML = PLANS.map(p=>{
     const isCurrent = currentTier === p.key || (currentTier === 'lifetime' && p.key !== 'lifetime');
     const owned = currentTier === p.key;
@@ -30,7 +42,7 @@ function renderPricing(){
         <div class="pc-name">${p.name}${p.badge ? `<span class="pc-badge">${p.badge}</span>` : ''}</div>
         <div class="pc-price"><b>${p.price}</b>${p.period}</div>
       </div>
-      <button data-plan="${p.key}" ${owned ? 'disabled' : ''}>${owned ? 'Current plan' : 'Choose'}</button>
+      <button data-plan="${p.key}" ${isCurrent ? 'disabled' : ''}>${owned ? 'Current plan' : (isCurrent ? 'Included' : 'Choose')}</button>
     </div>`;
   }).join('');
   grid.querySelectorAll('button[data-plan]').forEach(btn=>{
@@ -45,7 +57,10 @@ async function loadProfileTier(){
     if(user){
       currentUserId = user.id;
       const { data, error } = await sb.from('profiles').select('tier, theme, username, avatar_url, created_at, is_admin').eq('id', user.id).maybeSingle();
-      if(!error && data){
+      if(error) throw error;
+      profileLoaded = true; // no row yet just means a new, free account
+      profileLoadFailed = false;
+      if(data){
         if(data.tier) currentTier = data.tier;
         if(currentTier !== 'free' && data.theme){ applyTheme(data.theme); }
         currentUsername = data.username || null;
@@ -53,8 +68,8 @@ async function loadProfileTier(){
         profileCreatedAt = data.created_at || null;
         currentIsAdmin = !!data.is_admin;
       }
-    }
-  }catch(e){ console.error('load profile failed', e); }
+    } else throw new Error('not signed in');
+  }catch(e){ console.error('load profile failed', e); profileLoadFailed = !profileLoaded; }
   renderPricing();
   renderThemes();
   renderAchievements();
@@ -68,7 +83,9 @@ async function loadProfileTier(){
   // to hide the report button on the viewer's own spots, so re-render in
   // case that list already painted first (load order isn't guaranteed).
   if(typeof renderRestrooms === 'function') renderRestrooms();
+  document.dispatchEvent(new Event('gutlog:profile-loaded'));
 }
+window.addEventListener('online', ()=>{ if(profileLoadFailed) loadProfileTier(); });
 
 async function startCheckout(plan, btn){
   if(btn){ btn.disabled = true; btn.textContent = 'Loading…'; }

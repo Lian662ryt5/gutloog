@@ -4,7 +4,7 @@
 // so hiding the tab is a UX nicety, not the actual access control.
 let adminQueue = [];
 
-function formatReportDate(iso){
+function formatAdminReportDate(iso){
   try{ return new Date(iso).toLocaleDateString(undefined, {month:'short', day:'numeric'}); }
   catch(e){ return ''; }
 }
@@ -46,7 +46,7 @@ function renderAdminQueue(){
   }
   list.innerHTML = adminQueue.map(r=>{
     const reportsHtml = r.reports.map(rep=>
-      `<div class="areport">${escapeHtml(REPORT_REASON_LABELS[rep.reason] || rep.reason)}${rep.note ? ` — ${escapeHtml(rep.note)}` : ''} <span>(${formatReportDate(rep.created_at)})</span></div>`
+      `<div class="areport">${escapeHtml(REPORT_REASON_LABELS[rep.reason] || rep.reason)}${rep.note ? ` — ${escapeHtml(rep.note)}` : ''} <span>(${formatAdminReportDate(rep.created_at)})</span></div>`
     ).join('');
     return `<div class="admin-card" data-admin-id="${r.id}">
       <div class="rname">${escapeHtml(r.name)}</div>

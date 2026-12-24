@@ -101,25 +101,11 @@ test.describe('mobile layout', () => {
     expect(await horizontalOverflowPx(page)).toBeLessThanOrEqual(1); // 1px tolerance for subpixel rounding
   });
 
-  test('long single-word tab labels are truncated with an ellipsis, not left to overlap into neighboring tabs', async ({ page }) => {
-    // Regression: fixing the overflow above (flex:1 + min-width:0) let
-    // .tabbtn shrink well below a single-word label's natural width, but
-    // with no white-space/overflow handling on the button itself, the text
-    // simply rendered past its own button's right edge into the
-    // neighboring tab instead of wrapping or clipping there - "Restrooms"
-    // and "Trends" visually overlapped into unreadable smashed-together
-    // text, even though the buttons' own boxes never overlapped.
-    await page.setViewportSize(NARROW_VIEWPORT);
-    await mockSupabase(page);
-    await page.goto('/index.html');
-    await passConsentAndOnboarding(page);
-
-    const style = await page.evaluate(() => {
-      const cs = getComputedStyle(document.getElementById('tab-restrooms'));
-      return { overflowX: cs.overflowX, whiteSpace: cs.whiteSpace };
-    });
-    expect(style.overflowX).toBe('hidden');
-    expect(style.whiteSpace).toBe('nowrap');
+  for (const width of [320, 360, 430, 740]) {
+    test(`every tab label shows in full, without overlapping, at ${width}px`, async ({ page }) => {
+    await openAppAsAdmin(page, width); // 8 tabs, the most there can be
+    const cut = await page.locator('.tabbtn').evaluateAll((btns) => btns.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.dataset.tab));
+    expect(cut).toEqual([]);
 
     // Positive check on real layout: adjacent tab buttons' own boxes never
     // overlap either (independent of the text-clipping check above).
@@ -129,6 +115,35 @@ test.describe('mobile layout', () => {
     for (let i = 1; i < rects.length; i++) {
       expect(rects[i].left).toBeGreaterThanOrEqual(rects[i - 1].right - 1); // 1px rounding tolerance
     }
+    });
+  }
+
+  test('on a phone the tab bar stays on screen, and each tab opens at its top', async ({ page }) => {
+    await openAppAsAdmin(page, 375);
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect(page.locator('#tab-trends')).toBeInViewport({ ratio: 1 });
+    await page.click('#tab-trends');
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    // The last thing on the page must be able to scroll clear of the bar.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const { foot, bar } = await page.evaluate(() => ({
+      foot: document.querySelector('.legal-footer').getBoundingClientRect().bottom,
+      bar: document.querySelector('.tabbar').getBoundingClientRect().top,
+    }));
+    expect(foot).toBeLessThanOrEqual(bar);
+  });
+
+  test('no text field is small enough to make iOS zoom the page on focus', async ({ page }) => {
+    await openAppAsAdmin(page, 375, {
+      medications: [{ id: 1, user_id: 'test-user', name: 'Mesalazine', dose: '', times_per_day: 1, active: true, schedule: ['09:00'], created_at: '2026-01-01T00:00:00Z' }],
+      restrooms: [{ id: 1, name: 'Library', loc: '', clean: 3, flags: [], note: '', user_id: 'someone-else' }],
+    });
+    await expect(page.locator('.med-schedule-time')).toHaveCount(1);
+    await page.click('#tab-restrooms');
+    await page.click('[data-report="1"]');
+    const small = await page.locator('input:not([type=file]):not([type=range]):not([type=checkbox]), select, textarea')
+      .evaluateAll((els) => els.filter((e) => parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.id || e.className));
+    expect(small).toEqual([]);
   });
 
   test('a long, unbroken username does not cause horizontal page overflow', async ({ page }) => {

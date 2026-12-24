@@ -1,4 +1,7 @@
 /* ---- Profile page ---- */
+// Changes only when a new photo is uploaded. Using Date.now() on every render
+// re-downloaded the picture each time anything on the page updated.
+let avatarVersion = Date.now();
 const RING_RADIUS = 52;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -72,7 +75,7 @@ function renderProfile(){
   const avatarEl = document.getElementById('profileAvatar');
   if(avatarEl){
     if(currentAvatarUrl){
-      avatarEl.innerHTML = `<img src="${escapeHtml(currentAvatarUrl)}?t=${Date.now()}" alt="" decoding="async">`;
+      avatarEl.innerHTML = `<img src="${escapeHtml(currentAvatarUrl)}?t=${avatarVersion}" alt="" decoding="async">`;
     } else {
       const letter = (currentUsername || 'G').trim().charAt(0).toUpperCase() || 'G';
       avatarEl.innerHTML = `<span>${escapeHtml(letter)}</span>`;
@@ -116,9 +119,9 @@ function renderProfile(){
   const statsGrid = document.getElementById('profileStatsGrid');
   if(statsGrid){
     const items = [
-      { n: currentStreak(streakTimestamps), l: 'Day Streak' },
-      { n: stats.entriesCount, l: 'Total Entries' },
-      { n: totalFoodCount, l: 'Foods Logged' },
+      { n: accountStatsLoaded ? currentStreak(streakTimestamps) : '—', l: 'Day Streak' },
+      { n: accountStatsLoaded ? stats.entriesCount : '—', l: 'Total Entries' },
+      { n: accountStatsLoaded ? totalFoodCount : '—', l: 'Foods Logged' },
       { n: stats.restroomsOwned, l: 'Restroom Spots' }
     ];
     statsGrid.innerHTML = items.map(i=>`<div class="profile-stat"><div class="ps-n">${i.n}</div><div class="ps-l">${escapeHtml(i.l)}</div></div>`).join('');
@@ -160,6 +163,7 @@ function bindProfileEvents(){
       if(upErr) throw upErr;
       const { data: urlData } = sb.storage.from('avatars').getPublicUrl(path);
       currentAvatarUrl = urlData.publicUrl;
+      avatarVersion = Date.now();
       const { error: dbErr } = await sb.from('profiles').update({ avatar_url: currentAvatarUrl }).eq('id', user.id);
       if(dbErr) throw dbErr;
       renderProfile();

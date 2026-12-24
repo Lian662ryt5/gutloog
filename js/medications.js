@@ -12,6 +12,7 @@
 document.addEventListener('DOMContentLoaded', ()=>{
   let medications = [];
   let lastDoseByMedId = {};
+  let undoableDose = {}; // medication id -> id of the dose just logged here, so a mis-tap can be taken back
 
   function lastTakenText(iso){
     if(!iso) return 'not taken yet';
@@ -90,18 +91,21 @@ document.addEventListener('DOMContentLoaded', ()=>{
         <div class="med-row" data-medid="${m.id}">
           <div class="med-info">
             <div class="med-name">${escapeHtml(m.name)}${m.dose ? ` <span class="med-dose">· ${escapeHtml(m.dose)}</span>` : ''}</div>
-            <div class="med-sub">${m.times_per_day}x/day · <span data-lasttaken="${m.id}">${escapeHtml(lastTakenText(lastDoseByMedId[m.id]))}</span></div>
-            <div class="med-schedule-row">${scheduleInputs}</div>
+            <div class="med-sub">${m.times_per_day}x/day · <span data-lasttaken="${m.id}">${escapeHtml(lastTakenText(lastDoseByMedId[m.id]))}</span>${undoableDose[m.id] ? ` · <button type="button" class="text-link-btn" data-undodose="${m.id}" aria-label="Undo the ${escapeHtml(m.name)} dose just logged">Undo</button>` : ''}</div>
           </div>
           <div class="med-actions">
             <button type="button" class="save-btn med-take-btn" data-take="${m.id}" style="margin-top:0;">Take</button>
             <button type="button" class="del-btn" data-medremove="${m.id}" aria-label="Remove ${escapeHtml(m.name)}">×</button>
           </div>
+          <div class="med-schedule-row">${scheduleInputs}</div>
         </div>`;
     }).join('');
 
     list.querySelectorAll('[data-take]').forEach(btn=>{
       btn.addEventListener('click', ()=> logDose(+btn.dataset.take, btn));
+    });
+    list.querySelectorAll('[data-undodose]').forEach(btn=>{
+      btn.addEventListener('click', ()=> undoDose(+btn.dataset.undodose, btn));
     });
     list.querySelectorAll('[data-medremove]').forEach(btn=>{
       btn.addEventListener('click', ()=> removeMedication(+btn.dataset.medremove));
@@ -138,9 +142,10 @@ document.addEventListener('DOMContentLoaded', ()=>{
       const { data: { user } } = await sb.auth.getUser();
       if(!user) throw new Error('not signed in');
       const nowIso = new Date().toISOString();
-      const { error } = await sb.from('medication_doses').insert({ user_id: user.id, medication_id: medicationId, taken_at: nowIso, skipped: false });
+      const { data, error } = await sb.from('medication_doses').insert({ user_id: user.id, medication_id: medicationId, taken_at: nowIso, skipped: false }).select().single();
       if(error) throw error;
       lastDoseByMedId[medicationId] = nowIso;
+      undoableDose[medicationId] = data.id;
       renderMedications();
       showToast('Dose logged.');
     }catch(e){
@@ -148,6 +153,24 @@ document.addEventListener('DOMContentLoaded', ()=>{
       alert('Could not log dose — check your connection.');
       btn.disabled = false;
       btn.textContent = original;
+    }
+  }
+
+  async function undoDose(medicationId, btn){
+    btn.disabled = true;
+    try{
+      await ensureAuth();
+      const { data: { user } } = await sb.auth.getUser();
+      if(!user) throw new Error('not signed in');
+      const { error } = await sb.from('medication_doses').delete().eq('id', undoableDose[medicationId]).eq('user_id', user.id);
+      if(error) throw error;
+      delete undoableDose[medicationId];
+      showToast('Dose removed.');
+      await loadMedications(); // the previous dose becomes "last taken" again
+    }catch(e){
+      console.error('undo dose failed', e);
+      alert('Could not undo that dose — check your connection.');
+      btn.disabled = false;
     }
   }
 

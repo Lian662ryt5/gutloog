@@ -24,6 +24,7 @@
   let viewYear = today.getFullYear();
   let viewMonth = today.getMonth(); // 0-11
   let monthEntries = [];
+  let latestRequestId = 0; // drops a slow response for a month already navigated away from
 
   function dayStoolSeverity(dayEntries){
     if(!dayEntries.length) return null;
@@ -62,22 +63,17 @@
   // cover (or may far exceed) whatever month is on screen.
   async function fetchMonthEntries(year, month){
     const session = await ensureAuth();
-    if(!session) return [];
+    if(!session) throw new Error('not signed in');
     const start = new Date(year, month, 1); start.setHours(0,0,0,0);
     const end = new Date(year, month+1, 1); end.setHours(0,0,0,0);
-    try{
-      const { data, error } = await sb.from('entries').select('*')
-        .eq('user_id', session.user.id)
-        .eq('kind','stool')
-        .gte('ts', start.toISOString())
-        .lt('ts', end.toISOString())
-        .order('ts', {ascending:true});
-      if(error) throw error;
-      return (data||[]).map(rowToEntry);
-    }catch(e){
-      console.error('load heatmap month failed', e);
-      return [];
-    }
+    const { data, error } = await sb.from('entries').select('*')
+      .eq('user_id', session.user.id)
+      .eq('kind','stool')
+      .gte('ts', start.toISOString())
+      .lt('ts', end.toISOString())
+      .order('ts', {ascending:true});
+    if(error) throw error;
+    return (data||[]).map(rowToEntry);
   }
 
   function renderDetailFor(ts){
@@ -104,13 +100,16 @@
     detail.hidden = false;
   }
 
+  function renderMonthLabel(){
+    const label = document.getElementById('heatmapMonthLabel');
+    if(label) label.textContent = new Date(viewYear, viewMonth, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'});
+  }
+
   function renderGrid(){
     const grid = document.getElementById('heatmapGrid');
-    const label = document.getElementById('heatmapMonthLabel');
     const detail = document.getElementById('heatmapDetail');
-    if(!grid || !label) return;
+    if(!grid) return;
 
-    label.textContent = new Date(viewYear, viewMonth, 1).toLocaleDateString(undefined, {month:'long', year:'numeric'});
     if(detail){ detail.hidden = true; detail.innerHTML = ''; }
 
     const daysInMonth = new Date(viewYear, viewMonth+1, 0).getDate();
@@ -145,9 +144,19 @@
 
   async function loadMonth(){
     const grid = document.getElementById('heatmapGrid');
+    const requestId = ++latestRequestId;
+    renderMonthLabel();
     if(grid) grid.innerHTML = '<div class="empty">Loading…</div>';
-    monthEntries = await fetchMonthEntries(viewYear, viewMonth);
-    renderGrid();
+    try{
+      const rows = await fetchMonthEntries(viewYear, viewMonth);
+      if(requestId !== latestRequestId) return;
+      monthEntries = rows;
+      renderGrid();
+    }catch(e){
+      // Never draw a failed load as a month of "no entries" days.
+      console.error('load heatmap month failed', e);
+      if(requestId === latestRequestId && grid) grid.innerHTML = '<div class="empty">Could not load this month — check your connection.</div>';
+    }
   }
 
   function changeMonth(delta){
@@ -167,4 +176,7 @@
   });
 
   loadMonth();
+  // Saving or deleting an entry reloads the trends data; follow it, so the
+  // calendar doesn't keep showing the month as it was when the app opened.
+  document.addEventListener('gutlog:trends-loaded', loadMonth);
 })();

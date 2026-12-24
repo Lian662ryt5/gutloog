@@ -13,7 +13,7 @@ const ONBOARDING_STEPS = [
   { icon:'📋', title:'Track your symptoms', body:"Log Bristol type, pain, and triggers in seconds — build a clear picture for you and your doctor." },
   { icon:'🚻', title:'Find & share restrooms', body:'Locate nearby restrooms fast, and save trusted, clean spots for the community.' },
   { icon:'🔔', title:"Never miss a log", body:"Set reminders for meals, medication, symptoms, and water — smart enough to skip days you've already logged." },
-  { icon:'⭐', title:'Go further with Premium', body:"Unlock premium themes and support the app's development, whenever you're ready." }
+  { icon:'⭐', title:'Go further with Premium', body:"See what your log adds up to — food patterns, sleep and stress, and how this month compares. Tracking your symptoms is always free." }
 ];
 let onboardingStep = 0;
 let onboardingFocusTrapped = false;

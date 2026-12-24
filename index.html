@@ -57,14 +57,14 @@
   </header>
 
   <div class="tabbar" role="tablist" aria-label="Sections">
-    <button class="tabbtn active" id="tab-home" data-tab="home" role="tab" aria-selected="true" aria-controls="page-home">Home</button>
-    <button class="tabbtn" id="tab-log" data-tab="log" role="tab" aria-selected="false" aria-controls="page-log">Log</button>
-    <button class="tabbtn" id="tab-restrooms" data-tab="restrooms" role="tab" aria-selected="false" aria-controls="page-restrooms">Restrooms</button>
-    <button class="tabbtn" id="tab-trends" data-tab="trends" role="tab" aria-selected="false" aria-controls="page-trends">Trends</button>
-    <button class="tabbtn" id="tab-themes" data-tab="themes" role="tab" aria-selected="false" aria-controls="page-themes">Themes</button>
-    <button class="tabbtn" id="tab-achievements" data-tab="achievements" role="tab" aria-selected="false" aria-controls="page-achievements">Badges</button>
-    <button class="tabbtn" id="tab-profile" data-tab="profile" role="tab" aria-selected="false" aria-controls="page-profile">Profile</button>
-    <button class="tabbtn" id="tab-admin" data-tab="admin" role="tab" aria-selected="false" aria-controls="page-admin" hidden>Admin</button>
+    <button class="tabbtn active" id="tab-home" data-tab="home" role="tab" aria-selected="true" aria-controls="page-home"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <button class="tabbtn" id="tab-log" data-tab="log" role="tab" aria-selected="false" aria-controls="page-log"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>Log</span></button>
+    <button class="tabbtn" id="tab-restrooms" data-tab="restrooms" role="tab" aria-selected="false" aria-controls="page-restrooms"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/></svg><span>Restrooms</span></button>
+    <button class="tabbtn" id="tab-trends" data-tab="trends" role="tab" aria-selected="false" aria-controls="page-trends"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/></svg><span>Trends</span></button>
+    <button class="tabbtn" id="tab-themes" data-tab="themes" role="tab" aria-selected="false" aria-controls="page-themes"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg><span>Themes</span></button>
+    <button class="tabbtn" id="tab-achievements" data-tab="achievements" role="tab" aria-selected="false" aria-controls="page-achievements"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 22l5-3 5 3-1.5-8"/></svg><span>Badges</span></button>
+    <button class="tabbtn" id="tab-profile" data-tab="profile" role="tab" aria-selected="false" aria-controls="page-profile"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/></svg><span>Profile</span></button>
+    <button class="tabbtn" id="tab-admin" data-tab="admin" role="tab" aria-selected="false" aria-controls="page-admin" hidden><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>Admin</span></button>
   </div>
 
   <div class="tabpage active" id="page-home" role="tabpanel" aria-labelledby="tab-home">
@@ -172,9 +172,12 @@
     <div id="emailBannerSlot"></div>
 
     <div class="card" id="pricingCard">
-      <h2>Go Premium <span class="plan-badge free" id="planBadge">Free</span></h2>
+      <h2>Premium <span class="plan-badge free" id="planBadge">Free</span></h2>
       <div id="checkoutBannerSlot"></div>
+      <p class="pi-intro">Tracking, charts and the doctor report are free. Premium adds:</p>
+      <ul class="premium-perks" id="premiumPerks"></ul>
       <div class="pricing-grid" id="pricingGrid"></div>
+      <div class="foot-note" id="premiumEmailNote" style="margin-top:8px;padding:0;text-align:left;" hidden>Save your email above before you buy, so Premium moves with you to a new phone.</div>
       <div class="foot-note" style="margin-top:8px;padding:0;text-align:left;">Cancel anytime. Payments handled securely by Stripe.</div>
       <div class="plan-legal">By subscribing, you agree to our <a href="terms.html" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. Monthly/Annual renew automatically until cancelled.</div>
     </div>
@@ -361,6 +364,10 @@
       <div id="wellnessChart"><div class="empty">Loading…</div></div>
       <div class="wellness-summary-row" id="wellnessSummaryRow"></div>
     </div>
+    <div class="card" id="premiumInsightsCard">
+      <h2>Premium insights</h2>
+      <div id="premiumInsights"><div class="empty">Loading…</div></div>
+    </div>
     <div class="card">
       <h2>Food &amp; flares</h2>
       <div class="foot-note" style="margin:0 0 8px;padding:0;text-align:left;">Foods logged in the 48 hours before a flagged entry (blood, urgency, or pain 2+) — not proof of a trigger, but worth watching.</div>
@@ -519,6 +526,7 @@
 <script src="js/report.js"></script>
 <script src="js/reminders.js"></script>
 <script src="js/dashboard.js"></script>
+<script src="js/premium.js"></script>
 <script src="js/onboarding.js"></script>
 <script src="js/main.js"></script>
 </body>

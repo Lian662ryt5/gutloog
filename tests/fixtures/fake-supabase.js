@@ -50,6 +50,7 @@
           else if (f.op === 'gte') out = out.filter((r) => r[f.col] != null && r[f.col] >= f.val);
           else if (f.op === 'lte') out = out.filter((r) => r[f.col] != null && r[f.col] <= f.val);
           else if (f.op === 'lt') out = out.filter((r) => r[f.col] != null && r[f.col] < f.val);
+          else if (f.op === 'gt') out = out.filter((r) => r[f.col] != null && r[f.col] > f.val);
           else if (f.op === 'not_is_null') out = out.filter((r) => r[f.col] != null);
           else if (f.op === 'in') out = out.filter((r) => f.vals.includes(r[f.col]));
           else if (f.op === 'or_ilike') {
@@ -65,6 +66,10 @@
           for (const o of state.orders) {
             const av = a[o.col], bv = b[o.col];
             if (av === bv) continue;
+            if (av == null || bv == null) { // Postgres: nulls last ascending, first descending, unless told otherwise
+              const nullsFirst = o.nullsFirst === undefined ? !o.ascending : o.nullsFirst;
+              return (av == null) === nullsFirst ? -1 : 1;
+            }
             const cmp = av > bv ? 1 : -1;
             return o.ascending ? cmp : -cmp;
           }
@@ -79,6 +84,7 @@
         },
         eq(col, val) { state.filters.push({ op: 'eq', col, val }); return builder; },
         gte(col, val) { state.filters.push({ op: 'gte', col, val }); return builder; },
+        gt(col, val) { state.filters.push({ op: 'gt', col, val }); return builder; },
         lte(col, val) { state.filters.push({ op: 'lte', col, val }); return builder; },
         lt(col, val) { state.filters.push({ op: 'lt', col, val }); return builder; },
         not(col, kind, val) { if (kind === 'is' && val === null) state.filters.push({ op: 'not_is_null', col }); return builder; },
@@ -90,7 +96,7 @@
           state.filters.push({ op: 'or_ilike', cols, term });
           return builder;
         },
-        order(col, opts) { state.orders.push({ col, ascending: !opts || opts.ascending !== false }); return builder; },
+        order(col, opts) { state.orders.push({ col, ascending: !opts || opts.ascending !== false, nullsFirst: opts && opts.nullsFirst }); return builder; },
         range(from, to) { state.rangeVal = [from, to]; return builder; },
         limit(n) { state.limitVal = n; return builder; },
         single() { state.singleMode = 'single'; return builder; },
@@ -164,6 +170,7 @@
         data = applyOrder(data);
         if (state.rangeVal) data = data.slice(state.rangeVal[0], state.rangeVal[1] + 1);
         else if (state.limitVal != null) data = data.slice(0, state.limitVal);
+        data = data.slice(0, 1000); // the real API's silent max-rows cap
 
         if (state.countOpt && state.countOpt.head) return { data: null, error: null, count: totalCount };
         if (state.singleMode === 'single') return { data: data[0] || null, error: data[0] ? null : new Error('no rows') };
@@ -186,13 +193,19 @@
     return {
       createClient: () => ({
         auth: {
-          getSession: async () => ({ data: { session: currentSession } }),
+          // window.__sessionRefreshFails mirrors an expired session whose refresh
+          // failed on a bad connection: no session, plus an error.
+          getSession: async () => (window.__sessionRefreshFails
+            ? { data: { session: null }, error: { name: 'AuthRetryableFetchError' } }
+            : { data: { session: currentSession }, error: null }),
           signInAnonymously: async () => {
             window.__signInAnonymouslyCalls++;
             currentSession = { user: { id: 'test-user' }, access_token: 'test' };
             return { data: { session: currentSession }, error: null };
           },
-          getUser: async () => ({ data: { user: { id: 'test-user' } } }),
+          getUser: async () => ({ data: { user: { id: 'test-user', email: window.__userEmail } } }),
+          signInWithOtp: async (args) => { window.__otpRequest = args; return { error: window.__otpFails ? { message: 'Signups not allowed for otp' } : null }; },
+          verifyOtp: async (args) => { sessionStorage.setItem('verifiedOtp', JSON.stringify(args)); return { error: args.token === '123456' ? null : { message: 'expired' } }; },
           updateUser: async () => ({ error: null }),
           signOut: async () => { currentSession = null; return { error: null }; },
         },

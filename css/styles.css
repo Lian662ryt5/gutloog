@@ -72,7 +72,10 @@
     font-family:'Source Serif';
     src:local('Source Serif 4');
   }
-  .wrap{max-width:640px;margin:0 auto;padding:24px 18px 0;}
+  .wrap{
+    max-width:640px;margin:0 auto;padding:24px 18px 0;
+    padding:calc(24px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) 0 calc(18px + env(safe-area-inset-left));
+  }
   header.top{
     display:flex;align-items:baseline;justify-content:space-between;
     margin-bottom:18px;
@@ -376,6 +379,9 @@
     background:#fff;color:#222;border:none;
     border-radius:20px;padding:9px 22px;min-height:44px;font-size:13px;font-weight:700;cursor:pointer;
   }
+  /* The shared button:active rule replaces the centring transform, which made
+     this jump sideways from under the finger so the tap never landed. */
+  .scan-close:active:not(:disabled){transform:translateX(-50%) scale(.97);}
   .quick-repeat{
     display:flex;align-items:center;justify-content:space-between;gap:10px;
     background:var(--teal-soft);
@@ -544,9 +550,8 @@
     touch-action:manipulation;
   }
   .tabbtn.active{background:var(--teal-deep);color:#fff;}
-  @media(max-width:430px){
-    .tabbtn{font-size:11px;padding:12px 2px;}
-  }
+  .tab-icon{display:none;}
+  @media(max-width:900px){.tabbtn{flex:1 1 auto;padding:12px 2px;}}
   .tabpage{display:none;}
   .tabpage.active{display:block;animation:tabFadeIn .22s ease;}
   @keyframes tabFadeIn{
@@ -1269,3 +1274,69 @@
   @media (max-width:380px){
     .wellness-summary-row{grid-template-columns:1fr 1fr;}
   }
+
+  /* Phones: tabs become a bar fixed to the bottom, icon over label, so every
+     section is one thumb-tap away however far a page is scrolled. Widths
+     follow the labels, which is what lets all of them show in full at 320px. */
+  @media(max-width:640px){
+    .tabbar{
+      position:fixed;left:0;right:0;bottom:0;z-index:90;
+      margin:0;gap:0;border-radius:0;border-width:1px 0 0;overflow-x:auto;
+      padding:4px;
+      padding:4px calc(4px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(4px + env(safe-area-inset-left));
+    }
+    .tabbtn{
+      flex:1 0 auto;min-width:34px;min-height:50px;padding:6px 1px 4px;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+      font-size:10px;letter-spacing:-.01em;
+    }
+    .tabbtn[hidden]{display:none;}
+    .tab-icon{display:block;width:20px;height:20px;flex-shrink:0;}
+    body{padding-bottom:84px;padding-bottom:calc(84px + env(safe-area-inset-bottom));}
+    .toast-host{bottom:calc(76px + env(safe-area-inset-bottom));}
+  }
+  /* Installed on an iPhone the page runs underneath the clock and battery:
+     keep scrolled content from showing through behind them. */
+  body::before{
+    content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);
+    background:var(--paper);z-index:80;
+  }
+  /* iOS zooms the whole page in when a field smaller than 16px gets focus. */
+  .checkin-numeric-grid input, .med-schedule-time, .med-add-row input, .med-add-row select,
+  .reminder-time-row input[type="time"], .reminder-interval-row select,
+  .reminder-interval-row input[type="time"], .remMessage, .rest-report-panel select{font-size:16px !important;}
+  .med-add-row input, .med-add-row select, .remMessage, .rest-form input, .checkin-numeric-grid input{min-height:44px;}
+  .heatmap-nav .loc-btn{min-width:44px;justify-content:center;}
+  .med-row{flex-wrap:wrap;}
+  .med-schedule-row{flex-basis:100%;margin-top:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));}
+  .med-schedule-time{width:100%;min-width:0;padding:4px 6px;font-family:inherit;}
+  /* Native clock/calendar icons and pickers were dark-on-dark in these. */
+  html.theme-midnight, html.theme-forest, html.theme-ocean, html.theme-purple-glow{color-scheme:dark;}
+  .med-schedule-row:empty{display:none;}
+  .med-sub .text-link-btn{padding:0 6px;font-size:12px;}
+  .maps-fallback{color:var(--teal-deep);font-weight:700;display:inline-block;padding:12px 4px;}
+  .email-banner .text-link-btn{background:none;color:var(--teal-deep);padding:6px 2px;font-size:12.5px;}
+
+  /* Premium insights (Trends) and the perk list on the plans card */
+  .pi-intro{font-size:13px;color:var(--ink-soft);margin:0 0 8px;line-height:1.5;}
+  .premium-perks{list-style:none;margin:0 0 14px;padding:0;font-size:13.5px;line-height:1.45;color:var(--ink);}
+  .premium-perks li{position:relative;padding:5px 0 5px 24px;}
+  .premium-perks li::before{content:'✓';position:absolute;left:2px;color:var(--teal);font-weight:700;}
+  .pi-section{padding:14px 0;border-bottom:1px solid var(--line);}
+  .pi-section:first-child{padding-top:0;}
+  .pi-section h3{margin:0 0 6px;font-size:14px;color:var(--ink);}
+  .pi-note{font-size:12.5px;line-height:1.5;color:var(--ink-soft);padding:4px 0;}
+  .pi-section + .pi-note{padding-top:12px;}
+  .pi-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:6px 0;font-size:13px;color:var(--ink-soft);}
+  .pi-label{flex:1 1 90px;min-width:0;overflow-wrap:anywhere;color:var(--ink);}
+  .pi-label small{color:var(--ink-soft);font-size:11px;}
+  .pi-head{flex-wrap:nowrap;font-size:12px;}
+  .pi-head .pi-label{flex-basis:30px;}
+  .pi-val{font-variant-numeric:tabular-nums;}
+  .pi-val b{color:var(--ink);}
+  .pi-row > .pi-val + .pi-val{min-width:76px;text-align:right;}
+  .pi-tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px;background:var(--paper);color:var(--ink-soft);border:1px solid var(--line);}
+  .pi-tag.better,.pi-tag.less{background:var(--teal-soft);border-color:var(--teal);color:var(--ink);}
+  .pi-tag.worse,.pi-tag.more{background:var(--brick-soft);border-color:var(--brick);color:var(--ink);}
+  .pi-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:6px;}
+  .pi-bar span{display:block;height:100%;background:var(--teal);}
