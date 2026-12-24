@@ -34,6 +34,30 @@ test.describe('food tracking', () => {
     expect(alertMessage).toBeTruthy();
   });
 
+  test('the barcode scan modal has dialog semantics and traps Tab focus', async ({ page }) => {
+    // BarcodeDetector isn't available in headless CI (see the test above),
+    // so startScan() never actually opens the modal here - this simulates
+    // the open state directly to test the focus trap itself, which
+    // trapFocusWithin(scanModal) registers unconditionally at load time,
+    // independent of camera/BarcodeDetector support. Without a real trap,
+    // aria-modal="true" would be a lie to assistive tech: Tab could still
+    // escape to the app content sitting behind the backdrop.
+    await expect(page.locator('#scanModal')).toHaveAttribute('role', 'dialog');
+    await expect(page.locator('#scanModal')).toHaveAttribute('aria-modal', 'true');
+
+    await page.evaluate(() => {
+      document.getElementById('scanModal').classList.add('open');
+      document.getElementById('scanClose').focus();
+    });
+    await expect(page.locator('#scanClose')).toBeFocused();
+
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press('Tab');
+      const insideModal = await page.evaluate(() => !!document.activeElement.closest('#scanModal'));
+      expect(insideModal).toBe(true);
+    }
+  });
+
   test('an offline food save with a photo attached queues without a misleading upload-failure alert', async ({ page }) => {
     // Regression: saveFoodEntry() used to attempt the photo upload
     // unconditionally, so going offline with a photo attached triggered

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://iftxfnhwdyqzllzmjoca.supabase.co https://*.openfoodfacts.org; connect-src 'self' https://iftxfnhwdyqzllzmjoca.supabase.co wss://iftxfnhwdyqzllzmjoca.supabase.co https://world.openfoodfacts.org https://cdn.jsdelivr.net; font-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none';">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Gut Log — IBD Tracker</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📋</text></svg>">
@@ -19,12 +20,15 @@
 <div class="consent-gate" id="consentGate" role="dialog" aria-modal="true" aria-labelledby="consentGateTitle">
   <div class="consent-gate-card">
     <h2 id="consentGateTitle">Before you start</h2>
-    <p>Gut Log stores your symptom, food, and restroom data securely so it's there when you need it. Restroom spots you save (including photos) are visible to other users. Please read our <a href="terms.html" target="_blank">Terms & Conditions</a> and <a href="privacy.html" target="_blank">Privacy Policy</a> — they cover anonymous sign-in, premium subscriptions, and how your data (including health data) is used.</p>
+    <p>Gut Log stores your symptom, food, and restroom data securely so it's there when you need it. Restroom spots you save (including photos) are visible to other users. Please read our <a href="terms.html" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a> and <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> — they cover anonymous sign-in, premium subscriptions, and how your data (including health data) is used.</p>
     <label class="consent-check">
       <input type="checkbox" id="consentCheckbox">
-      <span>I agree to the Terms & Conditions and Privacy Policy</span>
+      <span>I agree to the Terms &amp; Conditions and Privacy Policy</span>
     </label>
     <button class="save-btn" id="consentContinueBtn" disabled>Continue</button>
+    <noscript>
+      <p style="color:#b00020;margin-top:12px;font-size:13px;">Gut Log needs JavaScript to run. Please enable it and reload the page.</p>
+    </noscript>
   </div>
 </div>
 <div class="onboarding-gate hidden" id="onboardingGate" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
@@ -95,7 +99,7 @@
             <div class="cdesc">Find one nearby, or check your saved list of clean, trusted spots.</div>
           </div>
         </div>
-        <div class="choice-card" data-goto="log" role="button" tabindex="0" aria-label="Log food">
+        <div class="choice-card" data-goto="log" data-focus="foodSection" role="button" tabindex="0" aria-label="Log food">
           <div class="choice-icon" style="font-size:26px;">🍽️</div>
           <div class="choice-text">
             <div class="ctitle">Log food</div>
@@ -153,25 +157,25 @@
       <div id="checkoutBannerSlot"></div>
       <div class="pricing-grid" id="pricingGrid"></div>
       <div class="foot-note" style="margin-top:8px;padding:0;text-align:left;">Cancel anytime. Payments handled securely by Stripe.</div>
-      <div class="plan-legal">By subscribing, you agree to our <a href="terms.html" target="_blank">Terms</a> and <a href="privacy.html" target="_blank">Privacy Policy</a>. Monthly/Annual renew automatically until cancelled.</div>
+      <div class="plan-legal">By subscribing, you agree to our <a href="terms.html" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. Monthly/Annual renew automatically until cancelled.</div>
     </div>
   </div>
 
-  <div class="tabpage" id="page-log" role="tabpanel" aria-labelledby="tab-log">
+  <div class="tabpage" id="page-log" role="tabpanel" aria-labelledby="tab-log" hidden>
   <div class="stats-strip" id="statsStrip"></div>
 
-  <div class="card">
+  <div class="card" id="foodSection">
     <h2>Log food</h2>
     <button class="scan-btn" id="scanBarcodeBtn">📷 Scan a barcode</button>
     <div class="food-preview" id="foodPreview"></div>
     <div class="photo-row">
       <button class="photo-btn" id="foodPhotoBtn" type="button">📷 Add a photo of your meal</button>
       <input type="file" id="foodPhotoInput" accept="image/*" capture="environment" style="display:none;">
-      <img id="foodPhotoPreview" class="photo-preview" style="display:none;">
+      <img id="foodPhotoPreview" class="photo-preview" alt="Meal photo preview" style="display:none;">
     </div>
     <div class="food-divider">or add manually</div>
     <div class="food-manual">
-      <input type="text" id="foodNameInput" placeholder="Product or meal name" aria-label="Product or meal name">
+      <input type="text" id="foodNameInput" placeholder="Product or meal name" aria-label="Product or meal name" autocomplete="off">
       <button id="foodManualBtn">Log</button>
     </div>
   </div>
@@ -179,7 +183,7 @@
   <div class="card">
     <h2>Log medication</h2>
     <div class="food-manual">
-      <input type="text" id="medicationNoteInput" placeholder="Optional note (e.g. dose, name)" aria-label="Medication note">
+      <input type="text" id="medicationNoteInput" placeholder="Optional note (e.g. dose, name)" aria-label="Medication note" autocomplete="off">
       <button id="medicationLogBtn">💊 Log</button>
     </div>
   </div>
@@ -187,13 +191,13 @@
   <div class="card card-primary">
     <h2>Log an entry</h2>
     <div id="quickRepeatSlot"></div>
-    <label id="bristolLabel" class="section-label">What did it look like? (Bristol Stool Scale) <span class="req-badge">Required</span></label>
+    <div id="bristolLabel" class="section-label">What did it look like? (Bristol Stool Scale) <span class="req-badge">Required</span></div>
     <div class="bristol-grid" id="bristolGrid"></div>
 
     <div class="section-label opt-section-label">Details <span class="opt-badge">Optional — helps spot patterns</span></div>
 
     <div class="scale-row">
-      <label id="presentLabel">Anything present?</label>
+      <span id="presentLabel" class="scale-row-label">Anything present?</span>
       <div class="row-toggles" role="group" aria-labelledby="presentLabel">
         <button class="toggle" data-tag="blood">Blood</button>
         <button class="toggle" data-tag="mucus">Mucus</button>
@@ -203,7 +207,7 @@
     </div>
 
     <div class="scale-row">
-      <label>Pain level</label>
+      <span class="scale-row-label">Pain level</span>
       <div class="pain-dots" id="painDots"></div>
     </div>
 
@@ -236,7 +240,7 @@
   <div class="foot-note">Personal tracking only — not a diagnosis or medical advice. Worth bringing this log to your GI appointments. If you notice heavy bleeding, severe pain, fever, or you're feeling unwell, contact a doctor.</div>
   </div>
 
-  <div class="tabpage" id="page-restrooms" role="tabpanel" aria-labelledby="tab-restrooms">
+  <div class="tabpage" id="page-restrooms" role="tabpanel" aria-labelledby="tab-restrooms" hidden>
     <div class="card">
       <h2>Find one nearby</h2>
       <button class="find-btn" id="findNearbyBtn">
@@ -244,7 +248,7 @@
         <span id="findNearbyLabel">Open nearby public restrooms in Maps</span>
       </button>
       <div class="foot-note" style="margin-top:10px;">Opens a live search in Google Maps for restrooms near your current location.</div>
-      <div id="nearbyStatus"></div>
+      <div id="nearbyStatus" role="status" aria-live="polite"></div>
       <div id="nearbySavedSpots"></div>
     </div>
 
@@ -252,21 +256,21 @@
       <h2>Save a spot <span class="shared-badge">Shared</span></h2>
       <div class="foot-note" style="margin:0 0 12px;padding:0;text-align:left;">Spots you save here — including the address and photo — are visible to everyone using this app, so the list stays useful for the group. Don't include anything you'd want kept private.</div>
       <div class="rest-form">
-        <input type="text" id="restName" placeholder="Place name (e.g. Waterstones, 2nd floor)" aria-label="Place name">
+        <input type="text" id="restName" placeholder="Place name (e.g. Waterstones, 2nd floor)" aria-label="Place name" autocomplete="off">
         <div class="loc-row">
-          <input type="text" id="restLoc" placeholder="Area / address" style="flex:1;" aria-label="Area or address">
+          <input type="text" id="restLoc" placeholder="Area / address" style="flex:1;" aria-label="Area or address" autocomplete="street-address">
           <button class="loc-btn" id="useLocBtn" type="button">📍 Use my location</button>
         </div>
         <div id="consentPanel"></div>
         <div id="locAttached"></div>
-        <label id="cleanScaleLabel" style="font-size:12px;color:var(--ink-soft);display:block;margin-bottom:6px;">How clean?</label>
+        <div id="cleanScaleLabel" class="section-label" style="font-size:12px;color:var(--ink-soft);display:block;margin-bottom:6px;">How clean?</div>
         <div class="clean-scale" id="cleanScale"></div>
-        <div class="quick-flags" id="restFlags"></div>
+        <div class="quick-flags" id="restFlags" role="group" aria-label="Quick flags"></div>
         <textarea id="restNote" placeholder="Notes — code needed, customers only, always stocked, etc." aria-label="Notes"></textarea>
         <div class="photo-row">
           <button class="photo-btn" id="photoBtn" type="button">📷 Add a photo of the entrance/shop</button>
           <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;">
-          <img id="photoPreview" class="photo-preview" style="display:none;">
+          <img id="photoPreview" class="photo-preview" alt="Restroom photo preview" style="display:none;">
         </div>
         <button class="save-btn" id="saveRestBtn" style="margin-top:0;">Save restroom</button>
       </div>
@@ -275,7 +279,7 @@
     <div class="card">
       <h2>Your saved spots</h2>
       <div class="filter-row">
-        <input type="text" id="filterArea" placeholder="Filter by area…" aria-label="Filter by area">
+        <input type="text" id="filterArea" placeholder="Filter by area…" aria-label="Filter by area" autocomplete="off">
         <select id="filterStars" aria-label="Filter by minimum rating">
           <option value="0">Any rating</option>
           <option value="3">3★ and up</option>
@@ -287,7 +291,7 @@
     </div>
   </div>
 
-  <div class="tabpage" id="page-trends" role="tabpanel" aria-labelledby="tab-trends">
+  <div class="tabpage" id="page-trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
     <div class="card">
       <h2>Trends</h2>
       <div class="trend-tabs">
@@ -298,7 +302,7 @@
       <div id="trendChart"></div>
     </div>
     <div class="card">
-      <h2>Food & flares</h2>
+      <h2>Food &amp; flares</h2>
       <div class="foot-note" style="margin:0 0 8px;padding:0;text-align:left;">Foods logged in the 48 hours before a flagged entry (blood, urgency, or pain 2+) — not proof of a trigger, but worth watching.</div>
       <div id="foodCorrelation"><div class="empty">Not enough data yet.</div></div>
     </div>
@@ -325,7 +329,7 @@
     </div>
   </div>
 
-  <div class="tabpage" id="page-themes" role="tabpanel" aria-labelledby="tab-themes">
+  <div class="tabpage" id="page-themes" role="tabpanel" aria-labelledby="tab-themes" hidden>
     <div class="card">
       <h2>Premium Themes</h2>
       <div class="foot-note" style="margin:0 0 12px;padding:0;text-align:left;">Preview any theme free — <span style="color:var(--teal-deep);font-weight:600;">Premium members</span> can save one to keep it every time they open the app.</div>
@@ -334,7 +338,7 @@
     </div>
   </div>
 
-  <div class="tabpage" id="page-achievements" role="tabpanel" aria-labelledby="tab-achievements">
+  <div class="tabpage" id="page-achievements" role="tabpanel" aria-labelledby="tab-achievements" hidden>
     <div class="card">
       <h2>Badges</h2>
       <div class="foot-note" style="margin:0 0 12px;padding:0;text-align:left;">Earned automatically as you use the app — nothing to claim.</div>
@@ -342,7 +346,7 @@
     </div>
   </div>
 
-  <div class="tabpage" id="page-profile" role="tabpanel" aria-labelledby="tab-profile">
+  <div class="tabpage" id="page-profile" role="tabpanel" aria-labelledby="tab-profile" hidden>
     <div class="card profile-header-card">
       <div class="profile-avatar-wrap">
         <div class="profile-avatar" id="profileAvatar"><span id="profileAvatarInitial">?</span></div>
@@ -407,7 +411,7 @@
     </div>
   </div>
 
-  <div class="tabpage" id="page-admin" role="tabpanel" aria-labelledby="tab-admin">
+  <div class="tabpage" id="page-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
     <div class="card">
       <h2>Restroom review queue</h2>
       <div class="foot-note" style="margin:0 0 12px;padding:0;text-align:left;">Spots hidden from the public list after 3 or more reports. Approve to restore them, or remove them permanently.</div>
@@ -416,14 +420,14 @@
   </div>
 
   <div class="foot-note">Personal tracking only — not a diagnosis or medical advice. Worth bringing this log to your GI appointments.</div>
-  <div class="legal-footer"><a href="terms.html" target="_blank">Terms & Conditions</a>·<a href="privacy.html" target="_blank">Privacy Policy</a></div>
+  <div class="legal-footer"><a href="terms.html" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a>&nbsp;·&nbsp;<a href="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a></div>
 </div>
 
-<div class="scan-modal" id="scanModal">
+<div class="scan-modal" id="scanModal" role="dialog" aria-modal="true" aria-label="Scan barcode">
   <div class="scan-box">
-    <video id="scanVideo" autoplay playsinline muted></video>
+    <video id="scanVideo" autoplay playsinline muted aria-hidden="true"></video>
     <div class="scan-frame"></div>
-    <div class="scan-status" id="scanStatus">Point your camera at the barcode…</div>
+    <div class="scan-status" id="scanStatus" role="status" aria-live="polite">Point your camera at the barcode…</div>
     <button class="scan-close" id="scanClose">Cancel</button>
   </div>
 </div>
