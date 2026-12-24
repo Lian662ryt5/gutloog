@@ -7,7 +7,7 @@
 
    Bump CACHE_VERSION whenever the shell file list below changes, so
    returning visitors pick up the new files instead of a stale cache. */
-const CACHE_VERSION = 'v7';
+const CACHE_VERSION = 'v8';
 const CACHE_NAME = `gutlog-shell-${CACHE_VERSION}`;
 
 const SHELL_FILES = [
@@ -61,7 +61,7 @@ const CDN_SHELL_FILES = [
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(cache => cache.addAll(SHELL_FILES).then(() =>
+      .then(cache => cache.addAll(SHELL_FILES.map(f => new Request(f, { cache:'reload' }))).then(() =>
         // Best-effort: a CDN hiccup or CORS surprise here must never fail
         // the whole install (that would break the app shell too), so each
         // one is caught independently rather than passed to Promise.all.
@@ -108,7 +108,11 @@ self.addEventListener('fetch', event => {
   // the cache in the background so the next visit picks up any update.
   event.respondWith(
     caches.match(req).then(cached => {
-      const network = fetch(req).then(res => {
+      // 'no-cache' revalidates with the server. GitHub Pages sends
+      // max-age=600, so a plain fetch would re-save the old file for up to
+      // ten minutes after a release.
+      const fresh = url.origin === self.location.origin ? fetch(req, { cache:'no-cache' }) : fetch(req);
+      const network = fresh.then(res => {
         if(res && res.ok){
           const copy = res.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
