@@ -301,6 +301,26 @@
       </div>
       <div id="trendChart"></div>
     </div>
+    <div class="card" id="heatmapCard">
+      <h2>Monthly overview</h2>
+      <div class="heatmap-nav">
+        <button type="button" class="loc-btn" id="heatmapPrevBtn" aria-label="Previous month">‹</button>
+        <div class="heatmap-month-label" id="heatmapMonthLabel"></div>
+        <button type="button" class="loc-btn" id="heatmapNextBtn" aria-label="Next month">›</button>
+        <button type="button" class="loc-btn" id="heatmapTodayBtn">Today</button>
+      </div>
+      <div class="heatmap-weekdays" aria-hidden="true">
+        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+      </div>
+      <div class="heatmap-grid" id="heatmapGrid" role="group" aria-label="Days this month"></div>
+      <div class="heatmap-detail" id="heatmapDetail" role="status" aria-live="polite" hidden></div>
+      <div class="heatmap-legend">
+        <span class="hl-item"><span class="hl-swatch empty" aria-hidden="true"></span>Empty</span>
+        <span class="hl-item"><span class="hl-swatch mild" aria-hidden="true"></span>Mild</span>
+        <span class="hl-item"><span class="hl-swatch moderate" aria-hidden="true"></span>Moderate</span>
+        <span class="hl-item"><span class="hl-swatch severe" aria-hidden="true"></span>Severe</span>
+      </div>
+    </div>
     <div class="card">
       <h2>Food &amp; flares</h2>
       <div class="foot-note" style="margin:0 0 8px;padding:0;text-align:left;">Foods logged in the 48 hours before a flagged entry (blood, urgency, or pain 2+) — not proof of a trigger, but worth watching.</div>
@@ -445,6 +465,7 @@
 <script src="js/restrooms.js"></script>
 <script src="js/admin.js"></script>
 <script src="js/trends.js"></script>
+<script src="js/heatmap.js"></script>
 <script src="js/report.js"></script>
 <script src="js/reminders.js"></script>
 <script src="js/dashboard.js"></script>
