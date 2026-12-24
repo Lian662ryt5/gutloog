@@ -11,6 +11,81 @@ async function horizontalOverflowPx(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 }
 
+// Every tab, including the admin-only one, so a newly added tab that isn't
+// listed here fails the "covers every tab" assertion below.
+const ALL_TABS = ['home', 'log', 'restrooms', 'trends', 'themes', 'achievements', 'profile', 'admin'];
+const PHONE_WIDTHS = [320, 375];
+
+// Late December, so every chart label is at its widest ("12/24") whatever
+// day the suite really runs on.
+const FIXED_NOW = new Date(2026, 11, 28, 12);
+
+// A flagged entry on each of the 14 days up to FIXED_NOW: flagged columns
+// carry a "▲" glyph, which is wider than a bar in the denser chart ranges.
+function flaggedEntries() {
+  return Array.from({ length: 14 }, (_, i) => ({
+    id: i + 1, user_id: 'test-user', ts: new Date(2026, 11, 28 - i, 9).toISOString(), kind: 'stool',
+    type: 4, tags: ['urgent'], pain: 2, rest_id: null, rest_name: null, note: '',
+  }));
+}
+
+async function openAppAsAdmin(page, width, seedTables = {}) {
+  await page.setViewportSize({ width, height: 740 });
+  await mockSupabase(page, {
+    profiles: [{ id: 'test-user', username: 'sam', tier: 'free', theme: 'default', is_admin: true }],
+    ...seedTables,
+  });
+  await page.goto('/index.html');
+  await passConsentAndOnboarding(page);
+  await expect(page.locator('#tab-admin')).toBeVisible();
+}
+
+test.describe('no tab overflows horizontally at phone widths', () => {
+  for (const width of PHONE_WIDTHS) {
+    for (const tab of ALL_TABS) {
+      test(`the ${tab} tab fits a ${width}px-wide viewport`, async ({ page }) => {
+        await openAppAsAdmin(page, width);
+        const tabNames = await page.locator('.tabbtn').evaluateAll(btns => btns.map(b => b.dataset.tab));
+        expect(tabNames, 'ALL_TABS covers every tab').toEqual(ALL_TABS);
+
+        await page.click(`[data-tab="${tab}"]`);
+        await expect(page.locator(`#page-${tab}`)).toBeVisible();
+        // Async-rendered content that has overflowed before - wait for it so
+        // the measurement can't pass just by running too early.
+        if (tab === 'home') await expect(page.locator('#secureEmailBtn')).toBeVisible();
+        if (tab === 'trends') await expect(page.locator('.trend-labels span')).toHaveCount(14);
+        expect(await horizontalOverflowPx(page)).toBeLessThanOrEqual(1);
+      });
+    }
+
+    for (const range of [14, 30, 90]) {
+      test(`the ${range}-day trends chart with flagged days fits a ${width}px-wide viewport`, async ({ page }) => {
+        await page.clock.setFixedTime(FIXED_NOW); // fakes Date only, timers still run
+        await openAppAsAdmin(page, width, { entries: flaggedEntries() });
+        await page.click('[data-tab="trends"]');
+        await page.click(`.trend-tabs button[data-range="${range}"]`);
+        await expect(page.locator('.trend-bar-col')).toHaveCount(range);
+        await expect(page.locator('.trend-bar.flag')).toHaveCount(14);
+        expect(await horizontalOverflowPx(page)).toBeLessThanOrEqual(1);
+
+        // Fitting must not come from squashing dates into each other.
+        const labels = await page.locator('.trend-labels span').evaluateAll(spans => spans
+          .filter(s => s.textContent && getComputedStyle(s).visibility !== 'hidden')
+          .map(s => {
+            const r = document.createRange();
+            r.selectNodeContents(s);
+            const { left, right } = r.getBoundingClientRect();
+            return { left, right };
+          }));
+        expect(labels.length).toBeGreaterThan(1);
+        for (let i = 1; i < labels.length; i++) {
+          expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right);
+        }
+      });
+    }
+  }
+});
+
 test.describe('mobile layout', () => {
   test('the bottom tab bar does not overflow the viewport on a common small-Android width', async ({ page }) => {
     // Regression: .tabbtn was flex:1 with no min-width override, so a flex
