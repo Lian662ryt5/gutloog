@@ -1209,7 +1209,8 @@
   .heatmap-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;}
   .hl-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-soft);}
   .hl-swatch{width:12px;height:12px;border-radius:3px;flex-shrink:0;border:1.5px solid var(--line);}
-  .hl-swatch.empty{background:var(--paper);}
+  .hl-swatch.no-entries{background:var(--paper);}
+  .heatmap-grid .empty{grid-column:1 / -1;}
   .hl-swatch.mild{background:var(--teal-soft);border-color:var(--teal);}
   .hl-swatch.moderate{background:color-mix(in srgb, var(--ochre) 22%, var(--surface));border-color:var(--ochre);}
   .hl-swatch.severe{background:var(--brick-soft);border-color:var(--brick);}

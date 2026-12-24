@@ -419,14 +419,13 @@ async function generateDoctorReportPDF(fromDate, toDate){
   return shareOrSavePDF(doc, filename);
 }
 
-// Offers the OS share sheet (AirDrop, Mail, Messages, "Save to Files", etc.)
-// when the browser supports sharing a File - the direct way to get this to
-// a doctor - falling back to the existing plain download everywhere else
-// (desktop browsers, or a browser whose canShare rejects a PDF file). A
-// user-cancelled share (AbortError) is left as a no-op rather than also
-// triggering a surprise download right after they dismissed the sheet.
+// Phones and tablets get the OS share sheet (AirDrop, Mail, "Save to Files").
+// Computers always download: desktop Safari and Chrome can share files too,
+// but the macOS share menu has no save option, leaving no way to keep the
+// PDF. A cancelled share stays a no-op rather than a surprise download.
 async function shareOrSavePDF(doc, filename){
-  if(navigator.canShare){
+  const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+  if(isTouchDevice && navigator.canShare){
     try{
       const file = new File([doc.output('blob')], filename, { type: 'application/pdf' });
       if(navigator.canShare({ files: [file] })){
