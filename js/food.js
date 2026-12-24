@@ -8,6 +8,11 @@ const foodPreview = document.getElementById('foodPreview');
 
 document.getElementById('scanBarcodeBtn').addEventListener('click', startScan);
 document.getElementById('scanClose').addEventListener('click', stopScan);
+// Same focus-trap as the consent/onboarding gates (core.js) - this is a
+// third full-screen modal overlay and needs the same protection: without
+// it, aria-modal="true" would tell assistive tech Tab can't escape while
+// it actually still could.
+trapFocusWithin(scanModal);
 
 async function startScan(){
   if(!('BarcodeDetector' in window)){
@@ -15,6 +20,7 @@ async function startScan(){
     return;
   }
   scanModal.classList.add('open');
+  document.getElementById('scanClose').focus();
   scanStatus.textContent = 'Point your camera at the barcode…';
   try{
     scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
