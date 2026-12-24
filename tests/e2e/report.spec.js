@@ -174,7 +174,29 @@ test.describe('doctor report - timezone-sensitive date defaults', () => {
   });
 });
 
+test.describe('doctor report - desktop with Web Share support', () => {
+  test('downloads directly instead of opening a share menu that has no save option', async ({ page }) => {
+    await mockSupabase(page, { entries: buildSeed() });
+    await mockJsPDF(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(window.navigator, 'canShare', { value: () => true, configurable: true });
+      Object.defineProperty(window.navigator, 'share', { value: async () => { window.__shareCalled = true; }, configurable: true });
+    });
+    await page.goto('/index.html');
+    await passConsentAndOnboarding(page);
+    await page.click('[data-tab="trends"]');
+    await page.click('#generateReportBtn');
+    await expect(page.locator('#reportStatus')).toHaveText(/downloaded|choose where/);
+    expect(await page.evaluate(() => window.__shareCalled)).toBeUndefined();
+    await expect(page.locator('#reportStatus')).toContainText('Report downloaded.');
+    expect((await page.evaluate(() => window.__lastPdf)).savedAs).toMatch(/^gut-log-report-.*\.pdf$/);
+    await expect(page.locator('#generateReportBtn')).toHaveText('Generate PDF report');
+  });
+});
+
 test.describe('doctor report - Web Share API support', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } });
+
   test('shares the PDF via the Web Share API when the browser supports it, instead of downloading it', async ({ page }) => {
     await mockSupabase(page, { entries: buildSeed() });
     await mockJsPDF(page);
