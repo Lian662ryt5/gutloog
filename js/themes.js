@@ -23,6 +23,16 @@ function applyTheme(key){
   if(key && key !== 'default'){ html.classList.add('theme-'+key); }
   activeTheme = key || 'default';
   try{ localStorage.setItem(THEME_CACHE_KEY, activeTheme); }catch(e){}
+  // index.html's theme-color meta is static (#3F6F66, the default theme's
+  // --teal) - without this it stayed that color (mobile browser chrome/
+  // PWA task-switcher tint) regardless of which theme was actually applied.
+  // swatch[1] is each theme's --teal-equivalent, matching what the default
+  // meta value already was.
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  if(metaThemeColor){
+    const theme = THEMES.find(t=>t.key === activeTheme) || THEMES[0];
+    metaThemeColor.setAttribute('content', theme.swatch[1]);
+  }
   renderThemes();
 }
 
