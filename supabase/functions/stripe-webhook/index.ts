@@ -1,3 +1,10 @@
+// NEEDS REDEPLOYING: the retry handling below is not live until then.
+//
+// Stripe retries an event for up to three days, but only when the response
+// isn't 2xx. So any failure that could stop a paying customer getting their
+// plan must answer 500. Only things no retry could fix answer 200, because an
+// endpoint that keeps failing eventually gets disabled for everyone.
+//
 // Deployed to the "gut log" Supabase project (iftxfnhwdyqzllzmjoca) with
 // verify_jwt disabled - Stripe calls this directly (not a signed-in user),
 // so it authenticates the request via the Stripe-Signature header instead
@@ -41,27 +48,73 @@ const PAYMENT_LINK_PLANS: Record<string, string> = {
   "https://buy.stripe.com/5kQbJ35FI3imfoMgeG97G02": "lifetime",
 };
 
-async function resolvePlanFromPaymentLink(paymentLinkId: string): Promise<string | null> {
+// Throws if the plan can't be worked out, so that Stripe retries.
+async function resolvePlanFromPaymentLink(paymentLinkId: string): Promise<string> {
   const secretKey = Deno.env.get("STRIPE_SECRET_KEY");
-  if (!secretKey) return null;
-  try {
-    const res = await fetch(`https://api.stripe.com/v1/payment_links/${paymentLinkId}`, {
-      headers: { "Authorization": `Bearer ${secretKey}` },
-    });
-    if (!res.ok) return null;
-    const link = await res.json();
-    return PAYMENT_LINK_PLANS[link.url] || null;
-  } catch (e) {
-    console.error("payment link lookup failed", e);
-    return null;
+  if (!secretKey) throw new Error("STRIPE_SECRET_KEY not configured");
+  const res = await fetch(`https://api.stripe.com/v1/payment_links/${paymentLinkId}`, {
+    headers: { "Authorization": `Bearer ${secretKey}` },
+  });
+  if (!res.ok) throw new Error(`payment link lookup failed: HTTP ${res.status}`);
+  const link = await res.json();
+  const plan = PAYMENT_LINK_PLANS[link.url];
+  if (!plan) throw new Error(`payment link ${link.url} is not in PAYMENT_LINK_PLANS`);
+  return plan;
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+// supabase-js returns errors rather than throwing them.
+function throwIfError({ error }: { error: { message: string } | null }) {
+  if (error) throw error;
+}
+
+// deno-lint-ignore no-explicit-any
+async function handleCheckoutCompleted(session: any) {
+  // The app puts the user's id on every checkout it opens, so without one (or
+  // without a plan or payment link) there is no account to upgrade, and a
+  // retry wouldn't change that. Someone may still have paid: look them up in
+  // Stripe by this session id.
+  const userId = session.metadata?.user_id || session.client_reference_id;
+  if (!UUID.test(userId || "") || !(session.metadata?.plan || session.payment_link)) {
+    console.error("PAID BUT NOT MATCHED TO AN ACCOUNT", { userId, sessionId: session.id });
+    return;
   }
+  const plan = session.metadata?.plan || await resolvePlanFromPaymentLink(session.payment_link);
+
+  // Lifetime is never replaced: ending the subscription that replaced it
+  // would drop the customer to free. This also covers an older purchase's
+  // retry arriving after they bought Lifetime.
+  const current = await supabaseAdmin.from("profiles").select("tier").eq("id", userId).maybeSingle();
+  throwIfError(current);
+  if (current.data?.tier === "lifetime" && plan !== "lifetime") {
+    console.error("Lifetime member also bought a subscription - consider refunding it", { plan, sessionId: session.id });
+    return;
+  }
+
+  const { error } = await supabaseAdmin.from("profiles").upsert({
+    id: userId,
+    tier: plan,
+    stripe_customer_id: session.customer,
+    stripe_subscription_id: session.subscription || null,
+  });
+  if (error?.code === "23503") { // the account has been deleted since checkout
+    console.error("PAID BUT THE ACCOUNT NO LONGER EXISTS", { userId, sessionId: session.id });
+    return;
+  }
+  if (error) throw error;
+}
+
+async function setTierForSubscription(subscriptionId: string, tier: string) {
+  throwIfError(await supabaseAdmin.from("profiles").update({ tier }).eq("stripe_subscription_id", subscriptionId));
 }
 
 async function verifyStripeSignature(payload: string, sigHeader: string, secret: string): Promise<boolean> {
-  const parts = Object.fromEntries(sigHeader.split(",").map((p) => p.split("=")));
-  const timestamp = parts["t"];
-  const sig = parts["v1"];
-  if (!timestamp || !sig) return false;
+  const parts = sigHeader.split(",").map((p) => p.split("="));
+  const timestamp = parts.find(([k]) => k === "t")?.[1];
+  // While the signing secret is being changed, Stripe sends one v1 per secret.
+  const signatures = parts.filter(([k]) => k === "v1").map(([, v]) => v);
+  if (!timestamp || !signatures.length) return false;
   const signedPayload = `${timestamp}.${payload}`;
   const key = await crypto.subtle.importKey(
     "raw",
@@ -72,7 +125,7 @@ async function verifyStripeSignature(payload: string, sigHeader: string, secret:
   );
   const sigBuf = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedPayload));
   const expected = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  return expected === sig;
+  return signatures.includes(expected);
 }
 
 Deno.serve(async (req: Request) => {
@@ -98,34 +151,23 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    const object = event.data.object;
     if (event.type === "checkout.session.completed") {
-      const session = event.data.object;
-      const userId = session.metadata?.user_id || session.client_reference_id;
-      let plan = session.metadata?.plan;
-      if (!plan && session.payment_link) {
-        plan = await resolvePlanFromPaymentLink(session.payment_link);
-      }
-      if (userId && plan) {
-        await supabaseAdmin.from("profiles").upsert({
-          id: userId,
-          tier: plan,
-          stripe_customer_id: session.customer,
-          stripe_subscription_id: session.subscription || null,
-        });
-      } else {
-        console.error("checkout.session.completed missing userId or plan", { userId, plan, sessionId: session.id });
-      }
+      await handleCheckoutCompleted(object);
     } else if (event.type === "customer.subscription.deleted") {
-      const sub = event.data.object;
-      await supabaseAdmin.from("profiles").update({ tier: "free" }).eq("stripe_subscription_id", sub.id);
+      await setTierForSubscription(object.id, "free");
     } else if (event.type === "customer.subscription.updated") {
-      const sub = event.data.object;
-      if (sub.status === "canceled" || sub.status === "unpaid") {
-        await supabaseAdmin.from("profiles").update({ tier: "free" }).eq("stripe_subscription_id", sub.id);
+      if (object.status === "canceled" || object.status === "unpaid") {
+        await setTierForSubscription(object.id, "free");
+      } else if (object.status === "active" && event.data.previous_attributes?.status === "unpaid") {
+        // They paid the overdue invoice: undo the downgrade above.
+        const yearly = object.items?.data?.[0]?.price?.recurring?.interval === "year";
+        await setTierForSubscription(object.id, yearly ? "annual" : "monthly");
       }
     }
   } catch (e) {
-    console.error("webhook handling error", e);
+    console.error("webhook handling failed, asking Stripe to retry", { eventId: event.id, type: event.type }, e);
+    return new Response("Temporary failure, please retry", { status: 500 });
   }
 
   return new Response(JSON.stringify({ received: true }), {
