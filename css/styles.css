@@ -1165,3 +1165,45 @@
     outline:2px solid var(--teal);
     outline-offset:2px;
   }
+
+  /* Trends: monthly severity heatmap */
+  .heatmap-nav{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+  .heatmap-nav button{flex-shrink:0;}
+  .heatmap-month-label{flex:1;text-align:center;font-weight:700;font-size:14px;color:var(--ink);}
+  .heatmap-weekdays{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-bottom:4px;}
+  .heatmap-weekdays span{text-align:center;font-size:10px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;}
+  .heatmap-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+  .hm-cell{
+    appearance:none;-webkit-appearance:none;
+    font:inherit;
+    aspect-ratio:1;
+    border:1.5px solid var(--line);
+    border-radius:8px;
+    background:var(--paper);
+    color:var(--ink-soft);
+    font-size:12px;
+    font-weight:600;
+    cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    -webkit-tap-highlight-color:transparent;
+    touch-action:manipulation;
+  }
+  .hm-cell.hm-filler{border:none;background:none;cursor:default;}
+  /* Same teal/ochre/brick severity scale already used for pain level
+     (.pdot) - calm/caution/alert, not a new color language. */
+  .hm-cell.hm-mild{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-deep);}
+  .hm-cell.hm-moderate{background:color-mix(in srgb, var(--ochre) 22%, var(--surface));border-color:var(--ochre);color:var(--ochre);}
+  .hm-cell.hm-severe{background:var(--brick-soft);border-color:var(--brick);color:var(--brick);font-weight:700;}
+  .hm-cell.hm-selected{outline:2px solid var(--teal-deep);outline-offset:1px;}
+  .heatmap-detail{
+    margin-top:10px;padding:10px 12px;
+    background:var(--paper);border:1px solid var(--line);border-radius:10px;
+    font-size:12.5px;color:var(--ink);line-height:1.6;
+  }
+  .heatmap-legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;}
+  .hl-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-soft);}
+  .hl-swatch{width:12px;height:12px;border-radius:3px;flex-shrink:0;border:1.5px solid var(--line);}
+  .hl-swatch.empty{background:var(--paper);}
+  .hl-swatch.mild{background:var(--teal-soft);border-color:var(--teal);}
+  .hl-swatch.moderate{background:color-mix(in srgb, var(--ochre) 22%, var(--surface));border-color:var(--ochre);}
+  .hl-swatch.severe{background:var(--brick-soft);border-color:var(--brick);}
