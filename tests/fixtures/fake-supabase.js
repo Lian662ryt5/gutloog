@@ -98,7 +98,14 @@
         insert(row) { state.insertRow = row; return builder; },
         delete() { state.deleteMode = true; return builder; },
         update(patch) { state.updatePatch = patch; return builder; },
-        upsert(row) { state.upsertRow = row; return builder; },
+        upsert(row, opts) {
+          state.upsertRow = row;
+          // Real supabase-js matches on whatever columns the caller's own
+          // onConflict names - every call site in this app passes one
+          // explicitly, so there's no real default to fall back to here.
+          state.upsertConflictKey = (opts && opts.onConflict) ? opts.onConflict.split(',') : Object.keys(row);
+          return builder;
+        },
         then(resolve, reject) {
           try { resolve(execute()); } catch (e) { if (reject) reject(e); else resolve({ data: null, error: e, count: null }); }
         },
@@ -116,6 +123,7 @@
             );
             if (dup) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint' } };
           }
+          if (window.__failTables && window.__failTables.includes(tableName)) return { data: null, error: { message: 'simulated failure' } };
           tables[tableName] = tables[tableName] || [];
           tables[tableName].push(row);
           if (tableName === 'restroom_reports') recomputeRestroomReportState(tables, row.restroom_id);
@@ -141,16 +149,14 @@
         }
         if (state.upsertRow) {
           tables[tableName] = tables[tableName] || [];
-          const key = ['user_id', 'reminder_type', 'local_date'];
-          const existing = tables[tableName].find((r) =>
-            key.every((k) => !(k in state.upsertRow) || r[k] === state.upsertRow[k])
-            && key.some((k) => k in state.upsertRow)
-          );
+          const key = state.upsertConflictKey;
+          const existing = tables[tableName].find((r) => key.every((k) => r[k] === state.upsertRow[k]));
           if (existing) Object.assign(existing, state.upsertRow);
           else tables[tableName].push({ ...state.upsertRow });
           return { data: null, error: null };
         }
 
+        if (window.__failTables && window.__failTables.includes(tableName)) return { data: null, error: { message: 'simulated failure' } };
         let source = rows();
         if (tableName === 'restrooms') source = filterVisibleRestrooms(tables, source);
         let data = applyFilters(source);

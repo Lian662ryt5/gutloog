@@ -7,7 +7,7 @@
 
    Bump CACHE_VERSION whenever the shell file list below changes, so
    returning visitors pick up the new files instead of a stale cache. */
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const CACHE_NAME = `gutlog-shell-${CACHE_VERSION}`;
 
 const SHELL_FILES = [
@@ -33,6 +33,9 @@ const SHELL_FILES = [
   'js/admin.js',
   'js/trends.js',
   'js/heatmap.js',
+  'js/wellness.js',
+  'js/medications.js',
+  'js/medication-reminders.js',
   'js/report.js',
   'js/reminders.js',
   'js/dashboard.js',

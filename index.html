@@ -82,6 +82,25 @@
       <div id="todaySummary"></div>
     </div>
 
+    <div class="card" id="wellnessCheckinCard">
+      <h2>Daily check-in</h2>
+      <div class="scale-row">
+        <label for="wellnessSlider">Wellness: <span id="wellnessSliderVal">5</span>/10</label>
+        <input type="range" id="wellnessSlider" min="0" max="10" step="1" value="5">
+      </div>
+      <div class="scale-row">
+        <label for="stressSlider">Stress: <span id="stressSliderVal">5</span>/10</label>
+        <input type="range" id="stressSlider" min="0" max="10" step="1" value="5">
+      </div>
+      <div class="checkin-numeric-grid">
+        <label>Sleep (hrs)<input type="number" id="sleepHoursInput" min="0" max="24" step="0.5" inputmode="decimal" placeholder="—"></label>
+        <label>Weight (kg)<input type="number" id="weightKgInput" min="0" max="500" step="0.1" inputmode="decimal" placeholder="—"></label>
+        <label>Temp (°C)<input type="number" id="tempCInput" min="30" max="45" step="0.1" inputmode="decimal" placeholder="—"></label>
+      </div>
+      <button class="save-btn" id="saveCheckinBtn" style="margin-top:12px;">Save check-in</button>
+      <div id="checkinStatus" class="report-status" role="status" aria-live="polite"></div>
+    </div>
+
     <div class="card">
       <h2>What do you need right now?</h2>
       <div class="home-choices">
@@ -185,6 +204,22 @@
     <div class="food-manual">
       <input type="text" id="medicationNoteInput" placeholder="Optional note (e.g. dose, name)" aria-label="Medication note" autocomplete="off">
       <button id="medicationLogBtn">💊 Log</button>
+    </div>
+  </div>
+
+  <div class="card" id="medicationTrackerCard">
+    <h2>Medications</h2>
+    <div id="medicationTrackerList"><div class="empty">Loading…</div></div>
+    <div class="med-add-row">
+      <input type="text" id="medNameInput" placeholder="Medication name" aria-label="Medication name" autocomplete="off">
+      <input type="text" id="medDoseInput" placeholder="Dose (e.g. 20mg)" aria-label="Dose" autocomplete="off">
+      <select id="medTimesPerDaySelect" aria-label="Times per day">
+        <option value="1">1x/day</option>
+        <option value="2">2x/day</option>
+        <option value="3">3x/day</option>
+        <option value="4">4x/day</option>
+      </select>
+      <button type="button" class="loc-btn" id="addMedicationBtn">+ Add medication</button>
     </div>
   </div>
 
@@ -321,6 +356,11 @@
         <span class="hl-item"><span class="hl-swatch severe" aria-hidden="true"></span>Severe</span>
       </div>
     </div>
+    <div class="card" id="wellnessTrendCard">
+      <h2>Wellness</h2>
+      <div id="wellnessChart"><div class="empty">Loading…</div></div>
+      <div class="wellness-summary-row" id="wellnessSummaryRow"></div>
+    </div>
     <div class="card">
       <h2>Food &amp; flares</h2>
       <div class="foot-note" style="margin:0 0 8px;padding:0;text-align:left;">Foods logged in the 48 hours before a flagged entry (blood, urgency, or pain 2+) — not proof of a trigger, but worth watching.</div>
@@ -425,6 +465,13 @@
     </div>
 
     <div class="card">
+      <h2>Medication reminders</h2>
+      <div class="foot-note" style="margin:0 0 12px;padding:0;text-align:left;">Checks your medication schedule once a minute while Gut Log is open, and notifies you if a dose is due and hasn't been logged within an hour. Set each medication's reminder times in the Log tab's medication list.</div>
+      <div id="medicationReminderStatusSlot"></div>
+      <button class="save-btn" id="enableMedicationNotificationsBtn" type="button" style="margin-top:0;">Enable medication notifications</button>
+    </div>
+
+    <div class="card">
       <h2>Danger zone</h2>
       <div class="foot-note" style="margin:0 0 12px;padding:0;text-align:left;">Permanently deletes your account and your logged entries. Restroom spots you've saved stay visible to others, just no longer tied to your account. This can't be undone.</div>
       <div id="deleteAccountSlot"></div>
@@ -466,6 +513,9 @@
 <script src="js/admin.js"></script>
 <script src="js/trends.js"></script>
 <script src="js/heatmap.js"></script>
+<script src="js/wellness.js"></script>
+<script src="js/medications.js"></script>
+<script src="js/medication-reminders.js"></script>
 <script src="js/report.js"></script>
 <script src="js/reminders.js"></script>
 <script src="js/dashboard.js"></script>
